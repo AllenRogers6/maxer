@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { getSearchPreferences, updateSearchPreferences, type StoredPreferences } from './jobs.js';
@@ -25,7 +26,7 @@ export function createSearchPreset(name: string, filters: SearchPresetFilters = 
     getDatabase().sqlite.prepare('INSERT INTO search_presets (id, name, preferences_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
       .run(id, normalized, JSON.stringify({ preferences, filters }), timestamp, timestamp);
   } catch (error) {
-    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('A preset with that name already exists.');
+    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('A preset with that name already exists.', { cause: error });
     throw error;
   }
   return { id, name: normalized, createdAt: timestamp, updatedAt: timestamp };

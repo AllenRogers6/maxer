@@ -23,6 +23,14 @@ Maxer uses a layered test strategy. A passing unit suite is necessary but does n
 | Mutation testing | Whether focused tests detect deliberate changes in application-adapter logic; run manually when ready | `npm run test:mutation` or the manual Mutation tests workflow |
 | Live recommendation embedding smoke | Real llama.cpp startup, Nomic GGUF embeddings, and temporary-database persistence; requires already-installed local assets | `npm run test:recommendation-embeddings-live` |
 
+## Pre-release quality and accessibility boundaries
+
+`npm run test:pre-release-quality` combines the deterministic resume-quality suite, UI-system contracts, and the cross-feature browser journeys. The browser journey checks accessible names, duplicate IDs, image alternatives, form-label references, main landmarks, visible keyboard focus, and horizontal overflow across authenticated routes. Its responsive matrix includes 640 CSS pixels (the reflow width equivalent to a 1280 CSS-pixel desktop at 200% zoom) and 320 CSS pixels.
+
+These automated checks do not replace manual accessibility acceptance. A release reviewer must still exercise complete workflows using keyboard alone, inspect focus order/restoration and dialog behavior, test actual browser zoom, and review spoken output and announcements with screen-reader software on target operating systems. Record the screen reader, browser, OS, routes, date, and findings in [the release readiness review](release-readiness-review.md).
+
+The same release review also records which quality claims require human tailoring evaluation, real-device performance baselines, an independent security assessor, or signed native packages. Test results and source-level checks must not be used to imply those external gates are complete.
+
 ## Repository-wide static audits
 
 The **Repository static audit** workflow runs two complementary inventories and uploads the reports:

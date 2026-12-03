@@ -192,4 +192,38 @@ describe('resume preparation intelligence', () => {
     expect(getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM resume_tailorings WHERE job_posting_id = ?')
       .get(cacheJob) as { count: number }).toMatchObject({ count: 5 });
   }, 30_000);
+
+  it('traces a complete project record as one source for a supported requirement', () => {
+    const projects = [
+      'Project coordination dashboard',
+      'Role / context: Developer',
+      'Date: 2025',
+      '• Coordinated project activities and documented milestones.'
+    ].join('\n');
+    updateConfirmedResumeProfile({ ...baseProfile, projects });
+
+    const projectEntry = listStructuredResumeEntries(getDatabase().sqlite)
+      .find((entry) => entry.entryType === 'project');
+    expect(projectEntry?.sourceText).toBe(projects);
+
+    const graph = buildEvidenceGraph({
+      analysis: {
+        requirementCoverage: [{
+          requirement: 'Project coordination',
+          category: 'responsibility',
+          supported: true,
+          status: 'supported',
+          evidence: [projects]
+        }],
+        experienceEvidence: []
+      }
+    } as unknown as ResumeTailoring);
+
+    expect(graph).toContainEqual(expect.objectContaining({
+      requirement: 'Project coordination',
+      evidenceId: projectEntry?.id,
+      section: 'projects',
+      bullet: projects
+    }));
+  });
 });

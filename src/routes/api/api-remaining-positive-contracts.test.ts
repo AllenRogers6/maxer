@@ -44,15 +44,15 @@ import { POST as approveSourcePolicies } from './sources/policies/bulk/+server.j
 import { GET as getVault } from './vault/+server.js';
 
 const routeMocks = vi.hoisted(() => ({
-  autofillReviewedAnswers: vi.fn(),
-  stopBrowser: vi.fn(),
-  autofillProfile: vi.fn(),
-  browserQuestions: vi.fn(),
-  browserReview: vi.fn(),
-  saveBrowserUrl: vi.fn(),
-  submissionPreview: vi.fn(),
-  authenticateExtension: vi.fn(),
-  importJobPosting: vi.fn()
+  autofillReviewedAnswers: vi.fn<(...args: unknown[]) => unknown>(),
+  stopBrowser: vi.fn<(...args: unknown[]) => unknown>(),
+  autofillProfile: vi.fn<(...args: unknown[]) => unknown>(),
+  browserQuestions: vi.fn<(...args: unknown[]) => unknown>(),
+  browserReview: vi.fn<(...args: unknown[]) => unknown>(),
+  saveBrowserUrl: vi.fn<(...args: unknown[]) => unknown>(),
+  submissionPreview: vi.fn<(...args: unknown[]) => unknown>(),
+  authenticateExtension: vi.fn<(...args: unknown[]) => unknown>(),
+  importJobPosting: vi.fn<(...args: unknown[]) => unknown>()
 }));
 
 vi.mock('#lib/server/browser-assistance.js', async (importOriginal) => {
@@ -163,7 +163,7 @@ beforeEach(() => {
   routeMocks.autofillProfile.mockReset().mockResolvedValue({ filled: 0, skipped: 0 });
   routeMocks.browserQuestions.mockReset().mockResolvedValue([]);
   routeMocks.browserReview.mockReset().mockResolvedValue({ fields: [], attachments: [], submitControlCount: 0 });
-  routeMocks.saveBrowserUrl.mockReset().mockImplementation((_id: string, url: string) => url);
+  routeMocks.saveBrowserUrl.mockReset().mockImplementation((_id, url) => String(url));
   routeMocks.submissionPreview.mockReset().mockResolvedValue({ canSubmit: false, reasons: ['Manual submission is required.'] });
   routeMocks.authenticateExtension.mockReset().mockReturnValue({ permissions: ['jobs:write'] });
   routeMocks.importJobPosting.mockReset().mockResolvedValue({

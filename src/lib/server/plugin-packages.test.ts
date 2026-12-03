@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createPluginPackage, createPluginPackageInspectionTicket, consumePluginPackageInspectionTicket, inspectPluginPackage, loadPluginRuntimeAssets, readInstalledPluginPackage, removeInstalledPluginPackage, saveInstalledPluginPackage, syncInstalledPluginPackage, type PluginPackageManifest } from './plugin-packages.js';
+import { createPluginPackage, createPluginPackageInspectionTicket, consumePluginPackageInspectionTicket, inspectPluginPackage, loadPluginRuntimeAssets, readInstalledPluginPackage, removeInstalledPluginPackage, removeAllInstalledPluginPackages, saveInstalledPluginPackage, syncInstalledPluginPackage, type PluginPackageManifest } from './plugin-packages.js';
 
 const rules = {
   matchTerms: ['entry level'],
@@ -147,6 +147,32 @@ describe('downloadable Maxer plugin packages', () => {
 
       removeInstalledPluginPackage(pluginId);
       expect(existsSync(packagePath)).toBe(false);
+    } finally {
+      if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
+      else process.env.MAXER_DATA_DIR = originalDataDirectory;
+      rmSync(dataDirectory, { recursive: true, force: true });
+    }
+  });
+
+  it('removes all installed plugin package files during workspace cleanup', () => {
+    const originalDataDirectory = process.env.MAXER_DATA_DIR;
+    const dataDirectory = mkdtempSync(join(tmpdir(), 'maxer-package-cleanup-test-'));
+    const firstId = '123e4567-e89b-12d3-a456-426614174001';
+    const secondId = '123e4567-e89b-12d3-a456-426614174002';
+    process.env.MAXER_DATA_DIR = dataDirectory;
+    try {
+      for (const pluginId of [firstId, secondId]) {
+        saveInstalledPluginPackage(pluginId, inspectPluginPackage(createPluginPackage({
+          manifest: manifest(),
+          sourceCode: 'void 0;'
+        })));
+      }
+      const packageRoot = join(dataDirectory, 'plugins');
+      expect(existsSync(join(packageRoot, firstId))).toBe(true);
+      expect(existsSync(join(packageRoot, secondId))).toBe(true);
+      removeAllInstalledPluginPackages();
+      expect(existsSync(packageRoot)).toBe(false);
+      removeAllInstalledPluginPackages();
     } finally {
       if (originalDataDirectory === undefined) delete process.env.MAXER_DATA_DIR;
       else process.env.MAXER_DATA_DIR = originalDataDirectory;

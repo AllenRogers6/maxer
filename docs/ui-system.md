@@ -1,8 +1,10 @@
 # Maxer UI system
 
+The committed direction is defined in [`DESIGN.md`](../DESIGN.md): a professional career workbench with the Jobs workspace as the primary entry surface. `src/routes/workspace-redesign.css` is the final application-wide presentation layer; keep its rules semantic and aligned to runtime theme tokens. CSS import order in `src/routes/+layout.svelte` is deliberate: route/auth styles, token foundation, compatibility layer, shell offsets, motion preferences, then workbench presentation.
+
 ## Application shell
 
-Authenticated pages use one desktop navigation rail and a compact mobile navigation bar. The desktop rail groups the primary work paths (Jobs, Career, Applications, Needs you, Documents, Sources) separately from management destinations. The command palette remains available from the shell on both layouts.
+Authenticated pages use one compact desktop navigation rail and a bottom quick-navigation bar on touch layouts. The primary destinations are Jobs, Decisions, Find My Career, Applications, Needs you, Documents, Sources, and Preferences. Less frequently used destinations are grouped under Manage; plugin navigation entries appear only when the installed plugin has the required navigation permission. Desktop navigation is 256px wide and collapses to a 76px icon rail. The command palette remains available from the shell on both layouts.
 
 The content shell owns the page width, spacing, typography, and responsive behavior. Individual pages should provide page-specific structure, not re-create the global shell.
 
@@ -31,11 +33,64 @@ The theme runtime, pre-hydration bootstrap, and desktop preload emit only the ca
 
 Use semantic state tokens for ordinary application status chips and callouts, including their surface and border treatments. Hard-coded colors should not remain as light-theme defaults for success, warning, danger, or informational states. Preserve intentional user-selectable resume designs, category swatches, and progress cosmetics.
 
+### Default token values
+
+The default light palette uses contrast-adjusted runtime values for text, muted text, and boundaries. The values below match the initial static fallback; runtime values remain derived from the selected user theme:
+
+| Token | Default | Intent |
+|---|---|---|
+| `--mx-accent` | `#0A786B` | Teal brand accent |
+| `--mx-background` | `#F3F6F4` | Application canvas |
+| `--mx-surface` | `#FFFFFF` | Main working surface |
+| `--mx-surface-muted` | `#EDF2EF` | Quiet secondary surface |
+| `--mx-text` | `#172B25` | Primary text |
+| `--mx-muted` | `#53675F` | Secondary text |
+| `--mx-border` | `#828884` | Contrast-adjusted standard boundary |
+| `--mx-focus` | Theme-derived | Keyboard focus |
+
+The base spacing scale is 4, 8, 12, 16, 20, 24, 32, and 40px (`--mx-space-1` through `--mx-space-10`). Standard radii are 4px (`--mx-radius-xs`), 8px (`--mx-radius-control`), 12px (`--mx-radius-card`), and 14px (`--mx-radius-dialog`). Standard motion durations are 140ms, 190ms, and 280ms. Prefer these tokens over new literal values.
+
+Typography uses the Inter/system sans-serif stack for interface text and a system monospace stack for code and identifiers. Follow the existing heading, body, and metadata scale before introducing a new size. The available accent presets are Teal, Ocean, Forest, Violet, Rose, Cobalt, Mint, Amber, Coral, Plum, Graphite, Ruby, and Custom.
+
+### Component and layout contracts
+
+- Use a 44px minimum interactive target for primary controls where the layout permits.
+- Use the shared focus-visible indicator; do not remove keyboard outlines.
+- Inputs, selects, buttons, dialogs, disclosures, empty states, status badges, and tables should use shared primitives and semantic tokens.
+- Put wide tables in shared horizontal-scroll containers and preserve row/header relationships on mobile.
+- Use borders for most panel boundaries. Elevation is reserved for overlays and genuinely raised surfaces.
+- Keep route-specific styles scoped to the page or component. Promote a style to the shared foundation only when it expresses a repeated product-wide pattern.
+- For new component surfaces, use token-based styling rather than copying literal colors, radii, or shadows:
+
+```css
+.feature-panel {
+  padding: var(--mx-space-4);
+  border: var(--mx-border-width) solid var(--mx-border);
+  border-radius: var(--mx-radius-card);
+  background: var(--mx-surface);
+  color: var(--mx-text);
+}
+```
+
+Keep reduced-motion behavior intact. Motion should explain an interaction or state change, not decorate a static page. Review loading, empty, error, disabled, and success states alongside the normal state.
+
+## Visual direction
+
+Maxer is a focused desktop productivity application, not an AI chat surface or promotional dashboard. The default treatment should be quiet, information-dense, and task-oriented:
+
+- Prefer aligned lists, tables, labeled fields, and clear section headings over wrapping each small piece of information in a separate card.
+- Use cards only when content is a distinct workspace, comparison, or actionable group. Avoid nested cards and repeated summary panels.
+- Reserve accent color for primary actions, current selection, and meaningful emphasis. Use semantic status tokens for actual state, not decoration.
+- Avoid decorative gradients, glow effects, sparkle motifs, oversized empty hero areas, and generic AI copy. AI-assisted actions should be labeled by what they do, not by decorative AI branding.
+- Use the shared radius scale (--mx-radius-xs, --mx-radius-control, --mx-radius-card, --mx-radius-dialog) rather than inventing route-specific corner radii.
+- Keep typography hierarchy compact and consistent. Page titles establish context; section titles and field labels should not compete with them.
+- Make empty, loading, success, warning, and error states explain the next action in plain language.
+
 ## Page workflow guidelines
 
 - Put the primary task and the next meaningful action near the top of each page.
 - Keep secondary controls in clearly named, collapsible sections; do not hide required safety/review actions.
-- Use common page headings, button variants, cards, fields, empty states, and status badges.
+- Prefer shared page headings, button variants, fields, list/table patterns, empty states, and status badges; add a card only when it improves grouping.
 - Keep job discovery, career exploration, application work, and document editing as distinct flows, but make their transitions explicit.
 - Design mobile layouts around the most common actions and preserve 44px interaction targets.
 - Respect reduced-motion settings and never rely on color alone for status.

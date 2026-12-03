@@ -36,7 +36,7 @@ const requestFor = (provider: typeof providers[number]) => ({
 
 describe('ATS submission contracts', () => {
   it('defines a separate capture and response contract for each specialized adapter', () => {
-    expect(APPLICATION_ADAPTER_IDS.filter((id) => getApplicationAdapterMaturity(id) === 'provider-specialized').sort()).toEqual([...providers].toSorted());
+    expect(APPLICATION_ADAPTER_IDS.filter((id) => getApplicationAdapterMaturity(id) === 'provider-specialized').toSorted()).toEqual([...providers].toSorted());
     expect(listAdapterSubmissionContracts().map((item) => item.adapterId).toSorted()).toEqual([...providers].toSorted());
     for (const provider of providers) {
       const contract = getAdapterSubmissionContract(provider);

@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { isPublicAddress } from './public-address.js';
@@ -839,7 +840,7 @@ export async function collectPublicPageJobs(
     try { response = await requestPinnedHttps(url, addresses); }
     catch (error) {
       if (error instanceof Error && /redirect/i.test(error.message)) {
-        throw new Error('This source redirected the request. Add the final HTTPS career-page URL instead; redirects are not followed.');
+        throw new Error('This source redirected the request. Add the final HTTPS career-page URL instead; redirects are not followed.', { cause: error });
       }
       throw error;
     }

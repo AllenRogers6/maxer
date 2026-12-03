@@ -13,6 +13,14 @@ Start with:
 
 Read the feature-specific guide from [docs/README.md](docs/README.md) when changing that area. Current implementation and tests define actual behavior. Documentation describes intended constraints; when it conflicts with code, flag the conflict and update the relevant source and documentation rather than treating an old roadmap as implemented.
 
+## Available agent skills
+
+- Use .agents/skills/impeccable/SKILL.md for UI critique, accessibility, responsiveness, and UX hardening.
+- Use .agents/skills/improve-codebase-architecture/SKILL.md for evidence-backed module deepening and architecture reports.
+- Its required vocabulary dependency is .agents/skills/codebase-design/SKILL.md; its follow-up workflows use .agents/skills/grilling/SKILL.md and .agents/skills/domain-modeling/SKILL.md.
+- Use .agents/skills/thermo-nuclear-code-quality-review/SKILL.md for strict structural and maintainability audits.
+- Read .agents/skills/README.md for provenance, licensing, and scope.
+
 ## Product boundaries
 
 Maxer is a local-first job discovery, career planning, document preparation, and application-management workspace. The supported production server is loopback-only; do not introduce remote hosting or multi-user assumptions without a separately reviewed design.

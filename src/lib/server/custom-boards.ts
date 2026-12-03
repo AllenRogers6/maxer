@@ -31,7 +31,7 @@ export function addCustomBoard(input: { displayName: string; url: string }): Cus
       'INSERT INTO custom_boards (id, display_name, board_url, platform_id, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)'
     ).run(id, displayName, url, platform.id, now, now);
   } catch (error) {
-    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This board URL is already saved.');
+    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This board URL is already saved.', { cause: error });
     throw error;
   }
   return { id, displayName, url, platformId: platform.id, platformName: platform.label, enabled: true, createdAt: now, updatedAt: now };
@@ -52,7 +52,7 @@ export function updateCustomBoard(id: string, input: { enabled?: boolean | undef
       'UPDATE custom_boards SET display_name = ?, board_url = ?, platform_id = ?, enabled = COALESCE(?, enabled), updated_at = ? WHERE id = ?'
     ).run(displayName, url, platform.id, input.enabled === undefined ? null : input.enabled ? 1 : 0, new Date().toISOString(), id).changes > 0;
   } catch (error) {
-    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This board URL is already saved.');
+    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) throw new Error('This board URL is already saved.', { cause: error });
     throw error;
   }
 }

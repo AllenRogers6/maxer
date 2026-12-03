@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { createHash, randomUUID } from 'node:crypto';
 import { isBrowserChannel, type BrowserChannel } from '#lib/browser-channel.js';
 import { normalizeJobDescription, parseJobContent } from '#lib/job-content.js';
@@ -28,7 +29,7 @@ import {
   type RecommendationSection,
   type RecommendationFeedbackReason
 } from './recommendations.js';
-import { assessStoredJobQuality, enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, getSemanticWeightEstimate, setRecommendationCache, getOnetRelatedOccupations, type JobQualityAssessment } from './recommendation-platform.js';
+import { assessStoredJobQuality, enqueueRecommendationTask, getRecommendationCache, getRecommendationModel, getRecommendationSignalState, getSemanticWeightEstimate, setRecommendationCache, getOnetRelatedOccupations, getOnetOccupationSkillProfile, type JobQualityAssessment } from './recommendation-platform.js';
 import { getSemanticRecommendationCandidates } from './recommendation-embeddings.js';
 import { reciprocalRankFusion } from './local-ai-intelligence.js';
 import { detectEmployerBoardFromUrl } from './source-discovery.js';
@@ -269,7 +270,7 @@ function isGovernmentPosting(job: RemoteJob): boolean {
   return job.isGovernment === true || isGovernmentEmployer(job.employerName) || isGovernmentUrl(job.sourceUrl) || isGovernmentUrl(job.applyUrl);
 }
 
-const SCORING_VERSION = 16;
+const SCORING_VERSION = 17;
 let recommendationCache: { expiresAt: number; value: { searches: SearchSuggestion[]; jobs: SuggestedJob[]; sections: RecommendationSection[] } } | null = null;
 
 export function invalidateRecommendationCache(): void {
@@ -680,6 +681,7 @@ export function scoreJob(
     preferences,
     candidate: scoringContext.candidate,
     parsed,
+    roleSkillProfile: parsed.normalizedText.trim() ? null : getOnetOccupationSkillProfile(job.title),
     remote,
     distanceMiles: distance,
     originAvailable: origin !== null,
@@ -831,13 +833,13 @@ export function getNewStrongMatchesSinceLastVisit(limit = 8): {
         j.manual_url,
         (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id
           WHERE r.job_posting_id = j.id
-          ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+          ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT r.source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
         (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id
           WHERE r.job_posting_id = j.id
-          ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+          ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT r.apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
       ) AS applyUrl
     FROM job_postings j
@@ -939,75 +941,76 @@ export function updateApplicationPreparationPreferences(
 
 export function updateSearchPreferences(input: StoredPreferences): void {
   const client = getDatabase().sqlite;
-  const now = nowIso();
-  client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
-  const storedPreferences = client.prepare('SELECT match_signals_json, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, browser_channel, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1').get() as { match_signals_json: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; browser_channel: string; auto_use_reviewed_application_answers: number; browser_debug_enabled: number } | undefined;
-  const autoTailorApplications = input.autoTailorApplications === undefined
-    ? Number(storedPreferences?.auto_tailor_applications ?? 0)
-    : input.autoTailorApplications ? 1 : 0;
-  const requestedMarketDataRefreshHours = input.marketDataRefreshHours;
-  const marketDataRefreshHours = [6,12,24,168,720].includes(requestedMarketDataRefreshHours ?? -1)
-    ? requestedMarketDataRefreshHours ?? 24
-    : Number(storedPreferences?.market_data_refresh_hours ?? 24);
-  const marketDataProvider = input.marketDataProvider === 'world-bank' ? 'world-bank' : input.marketDataProvider === 'bls' ? 'bls' : storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
-  const marketDataScope = input.marketDataScope === 'country' ? 'country' : input.marketDataScope === 'world' ? 'world' : storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
-  const storedMarketDataCountryCode = storedPreferences?.market_data_country_code;
-  const marketDataCountryCode = /^[A-Z]{3}$/.test(input.marketDataCountryCode ?? '')
-    ? input.marketDataCountryCode ?? 'USA'
-    : /^[A-Z]{3}$/.test(storedMarketDataCountryCode ?? '') ? storedMarketDataCountryCode ?? 'USA' : 'USA';
-  const requestedSessionIdleTimeoutMinutes = input.sessionIdleTimeoutMinutes;
-  const sessionIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedSessionIdleTimeoutMinutes ?? -1)
-    ? requestedSessionIdleTimeoutMinutes ?? 30 : Number(storedPreferences?.session_idle_timeout_minutes ?? 30);
-  const requestedVaultIdleTimeoutMinutes = input.vaultIdleTimeoutMinutes;
-  const vaultIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedVaultIdleTimeoutMinutes ?? -1)
-    ? requestedVaultIdleTimeoutMinutes ?? 5 : Number(storedPreferences?.vault_idle_timeout_minutes ?? 5);
-  const browserHeadless = input.browserHeadless === undefined ? Number(storedPreferences?.browser_headless ?? 0) : input.browserHeadless ? 1 : 0;
-  const storedBrowserChannel = storedPreferences?.browser_channel;
-  const browserChannel = isBrowserChannel(storedBrowserChannel) ? storedBrowserChannel : 'chromium';
-  const autoUseReviewedApplicationAnswers = input.autoUseReviewedApplicationAnswers === undefined ? Number(storedPreferences?.auto_use_reviewed_application_answers ?? 0) : input.autoUseReviewedApplicationAnswers ? 1 : 0;
-  const browserDebugEnabled = input.browserDebugEnabled === undefined ? Number(storedPreferences?.browser_debug_enabled ?? 0) : input.browserDebugEnabled ? 1 : 0;
-  const previousMarketDataProvider = storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
-  const previousMarketDataScope = storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
-  const previousStoredCountryCode = storedPreferences?.market_data_country_code;
-  const previousMarketDataCountryCode = /^[A-Z]{3}$/.test(previousStoredCountryCode ?? '') ? previousStoredCountryCode ?? 'USA' : 'USA';
-  const marketDataSelectionChanged = previousMarketDataProvider !== marketDataProvider ||
-    (marketDataProvider === 'world-bank' &&
-      (previousMarketDataScope !== marketDataScope || previousMarketDataCountryCode !== marketDataCountryCode));
-  client.prepare(
-    'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, include_government_jobs = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, auto_tailor_applications = ?, market_data_refresh_hours = ?, market_data_provider = ?, market_data_scope = ?, market_data_country_code = ?, session_idle_timeout_minutes = ?, vault_idle_timeout_minutes = ?, browser_headless = ?, browser_channel = ?, auto_use_reviewed_application_answers = ?, browser_debug_enabled = ?, match_signals_json = ?, updated_at = ?'
-  ).run(
-    input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
-    input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
-    input.includeGovernmentJobs === false ? 0 : 1, input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords),
-    JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays,
-    JSON.stringify(input.softRequiredKeywords ?? []), JSON.stringify(input.softExcludedKeywords ?? []),
-    JSON.stringify(input.allowedCompanies ?? []), JSON.stringify(input.preferredCompanies ?? []),
-    JSON.stringify(input.blockedCompanies ?? []), JSON.stringify(input.preferredIndustries ?? []),
-    JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, input.minimumPayHard === false ? 0 : 1, input.maxPostingAgeHard === false ? 0 : 1, input.maxCommuteHard ? 1 : 0, input.workArrangementHard ? 1 : 0, input.preferredIndustriesHard ? 1 : 0, input.preferredShiftsHard ? 1 : 0,
-    input.recommendationFocus ?? 'balanced', input.includeStretchRoles === false ? 0 : 1,
-    Math.max(0, Math.min(30, Math.round(input.recommendationExplorationPercent ?? 10))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationRelevanceWeight ?? 34))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationQualificationWeight ?? 22))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationPayWeight ?? 14))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationCommuteWeight ?? 8))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationFreshnessWeight ?? 8))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationCompanyWeight ?? 6))),
-    Math.max(0, Math.min(100, Math.round(input.recommendationQualityWeight ?? 8))),
-    Math.max(30, Math.min(730, Math.round(input.recommendationBehaviorDecayDays ?? 180))),
-    Math.max(7, Math.min(730, Math.round(input.recommendationFeedbackDecayDays ?? 120))),
-    Math.max(1, Math.min(5, Math.round(input.recommendationMaxPerCompany ?? 2))),
-    Math.max(1, Math.min(10, Math.round(input.recommendationMaxPerSource ?? 3))),
-    ['adjacent-careers','new-employers','skill-expansion'].includes(input.recommendationExplorationStrategy ?? '') ? input.recommendationExplorationStrategy : 'balanced',
-    input.recommendationSemanticEnabled === false ? 0 : 1,
-    ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', autoTailorApplications, marketDataRefreshHours, marketDataProvider, marketDataScope, marketDataCountryCode, sessionIdleTimeoutMinutes, vaultIdleTimeoutMinutes, browserHeadless, browserChannel, autoUseReviewedApplicationAnswers, browserDebugEnabled,
-    JSON.stringify(sanitizeMatchScoringSignals(input.matchScoringSignals ?? safeJsonParse(storedPreferences?.match_signals_json, null))), now
-  );
-  client.prepare('UPDATE preferences SET remote_region_preference = ? WHERE id = 1').run(input.remoteRegionPreference === 'us-only' ? 'us-only' : 'any');
-  client.prepare('UPDATE preferences SET include_government_jobs = ? WHERE id = 1').run(input.includeGovernmentJobs === false ? 0 : 1);
-  if (marketDataSelectionChanged) {
-    client.prepare('UPDATE labor_market_cache SET next_refresh_at = ?, last_error = NULL WHERE id = 1').run(now);
-  }
-  client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  client.transaction(() => {
+    const now = nowIso();
+    client.prepare('INSERT OR IGNORE INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
+    const storedPreferences = client.prepare('SELECT match_signals_json, auto_tailor_applications, market_data_refresh_hours, market_data_provider, market_data_scope, market_data_country_code, session_idle_timeout_minutes, vault_idle_timeout_minutes, browser_headless, browser_channel, auto_use_reviewed_application_answers, browser_debug_enabled FROM preferences WHERE id = 1').get() as { match_signals_json: string; auto_tailor_applications: number; market_data_refresh_hours: number; market_data_provider: string; market_data_scope: string; market_data_country_code: string; session_idle_timeout_minutes: number; vault_idle_timeout_minutes: number; browser_headless: number; browser_channel: string; auto_use_reviewed_application_answers: number; browser_debug_enabled: number } | undefined;
+    const autoTailorApplications = input.autoTailorApplications === undefined
+      ? Number(storedPreferences?.auto_tailor_applications ?? 0)
+      : input.autoTailorApplications ? 1 : 0;
+    const requestedMarketDataRefreshHours = input.marketDataRefreshHours;
+    const marketDataRefreshHours = [6,12,24,168,720].includes(requestedMarketDataRefreshHours ?? -1)
+      ? requestedMarketDataRefreshHours ?? 24
+      : Number(storedPreferences?.market_data_refresh_hours ?? 24);
+    const marketDataProvider = input.marketDataProvider === 'world-bank' ? 'world-bank' : input.marketDataProvider === 'bls' ? 'bls' : storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
+    const marketDataScope = input.marketDataScope === 'country' ? 'country' : input.marketDataScope === 'world' ? 'world' : storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
+    const storedMarketDataCountryCode = storedPreferences?.market_data_country_code;
+    const marketDataCountryCode = /^[A-Z]{3}$/.test(input.marketDataCountryCode ?? '')
+      ? input.marketDataCountryCode ?? 'USA'
+      : /^[A-Z]{3}$/.test(storedMarketDataCountryCode ?? '') ? storedMarketDataCountryCode ?? 'USA' : 'USA';
+    const requestedSessionIdleTimeoutMinutes = input.sessionIdleTimeoutMinutes;
+    const sessionIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedSessionIdleTimeoutMinutes ?? -1)
+      ? requestedSessionIdleTimeoutMinutes ?? 30 : Number(storedPreferences?.session_idle_timeout_minutes ?? 30);
+    const requestedVaultIdleTimeoutMinutes = input.vaultIdleTimeoutMinutes;
+    const vaultIdleTimeoutMinutes = [0,5,10,15,30,60,120].includes(requestedVaultIdleTimeoutMinutes ?? -1)
+      ? requestedVaultIdleTimeoutMinutes ?? 5 : Number(storedPreferences?.vault_idle_timeout_minutes ?? 5);
+    const browserHeadless = input.browserHeadless === undefined ? Number(storedPreferences?.browser_headless ?? 0) : input.browserHeadless ? 1 : 0;
+    const storedBrowserChannel = storedPreferences?.browser_channel;
+    const browserChannel = isBrowserChannel(storedBrowserChannel) ? storedBrowserChannel : 'chromium';
+    const autoUseReviewedApplicationAnswers = input.autoUseReviewedApplicationAnswers === undefined ? Number(storedPreferences?.auto_use_reviewed_application_answers ?? 0) : input.autoUseReviewedApplicationAnswers ? 1 : 0;
+    const browserDebugEnabled = input.browserDebugEnabled === undefined ? Number(storedPreferences?.browser_debug_enabled ?? 0) : input.browserDebugEnabled ? 1 : 0;
+    const previousMarketDataProvider = storedPreferences?.market_data_provider === 'world-bank' ? 'world-bank' : 'bls';
+    const previousMarketDataScope = storedPreferences?.market_data_scope === 'country' ? 'country' : 'world';
+    const previousStoredCountryCode = storedPreferences?.market_data_country_code;
+    const previousMarketDataCountryCode = /^[A-Z]{3}$/.test(previousStoredCountryCode ?? '') ? previousStoredCountryCode ?? 'USA' : 'USA';
+    const marketDataSelectionChanged = previousMarketDataProvider !== marketDataProvider ||
+      (marketDataProvider === 'world-bank' &&
+        (previousMarketDataScope !== marketDataScope || previousMarketDataCountryCode !== marketDataCountryCode));
+    client.prepare(
+      'UPDATE preferences SET location_label = ?, postal_code = ?, radius_miles = ?, employment_types_json = ?, include_remote = ?, preferred_work_arrangement = ?, include_contract = ?, include_government_jobs = ?, minimum_pay_cents = ?, search_query = ?, target_titles_json = ?, required_keywords_json = ?, preferred_keywords_json = ?, excluded_keywords_json = ?, max_posting_age_days = ?, soft_required_keywords_json = ?, soft_excluded_keywords_json = ?, allowed_companies_json = ?, preferred_companies_json = ?, blocked_companies_json = ?, preferred_industries_json = ?, preferred_shifts_json = ?, max_commute_minutes = ?, minimum_pay_hard = ?, max_posting_age_hard = ?, max_commute_hard = ?, work_arrangement_hard = ?, preferred_industries_hard = ?, preferred_shifts_hard = ?, recommendation_focus = ?, include_stretch_roles = ?, recommendation_exploration_percent = ?, recommendation_relevance_weight = ?, recommendation_qualification_weight = ?, recommendation_pay_weight = ?, recommendation_commute_weight = ?, recommendation_freshness_weight = ?, recommendation_company_weight = ?, recommendation_quality_weight = ?, recommendation_behavior_decay_days = ?, recommendation_feedback_decay_days = ?, recommendation_max_per_company = ?, recommendation_max_per_source = ?, recommendation_exploration_strategy = ?, recommendation_semantic_enabled = ?, recommendation_quality_tolerance = ?, auto_tailor_applications = ?, market_data_refresh_hours = ?, market_data_provider = ?, market_data_scope = ?, market_data_country_code = ?, session_idle_timeout_minutes = ?, vault_idle_timeout_minutes = ?, browser_headless = ?, browser_channel = ?, auto_use_reviewed_application_answers = ?, browser_debug_enabled = ?, match_signals_json = ?, updated_at = ?'
+    ).run(
+      input.locationLabel, input.postalCode, input.radiusMiles, JSON.stringify(input.employmentTypes),
+      input.includeRemote ? 1 : 0, input.preferredWorkArrangement ?? 'any', input.includeContract ? 1 : 0,
+      input.includeGovernmentJobs === false ? 0 : 1, input.minimumPayCents, input.searchQuery, JSON.stringify(input.targetTitles), JSON.stringify(input.requiredKeywords),
+      JSON.stringify(input.preferredKeywords), JSON.stringify(input.excludedKeywords), input.maxPostingAgeDays,
+      JSON.stringify(input.softRequiredKeywords ?? []), JSON.stringify(input.softExcludedKeywords ?? []),
+      JSON.stringify(input.allowedCompanies ?? []), JSON.stringify(input.preferredCompanies ?? []),
+      JSON.stringify(input.blockedCompanies ?? []), JSON.stringify(input.preferredIndustries ?? []),
+      JSON.stringify(input.preferredShifts ?? []), input.maxCommuteMinutes ?? 45, input.minimumPayHard === false ? 0 : 1, input.maxPostingAgeHard === false ? 0 : 1, input.maxCommuteHard ? 1 : 0, input.workArrangementHard ? 1 : 0, input.preferredIndustriesHard ? 1 : 0, input.preferredShiftsHard ? 1 : 0,
+      input.recommendationFocus ?? 'balanced', input.includeStretchRoles === false ? 0 : 1,
+      Math.max(0, Math.min(30, Math.round(input.recommendationExplorationPercent ?? 10))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationRelevanceWeight ?? 34))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationQualificationWeight ?? 22))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationPayWeight ?? 14))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationCommuteWeight ?? 8))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationFreshnessWeight ?? 8))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationCompanyWeight ?? 6))),
+      Math.max(0, Math.min(100, Math.round(input.recommendationQualityWeight ?? 8))),
+      Math.max(30, Math.min(730, Math.round(input.recommendationBehaviorDecayDays ?? 180))),
+      Math.max(7, Math.min(730, Math.round(input.recommendationFeedbackDecayDays ?? 120))),
+      Math.max(1, Math.min(5, Math.round(input.recommendationMaxPerCompany ?? 2))),
+      Math.max(1, Math.min(10, Math.round(input.recommendationMaxPerSource ?? 3))),
+      ['adjacent-careers','new-employers','skill-expansion'].includes(input.recommendationExplorationStrategy ?? '') ? input.recommendationExplorationStrategy : 'balanced',
+      input.recommendationSemanticEnabled === false ? 0 : 1,
+      ['strict','inclusive'].includes(input.recommendationQualityTolerance ?? '') ? input.recommendationQualityTolerance : 'balanced', autoTailorApplications, marketDataRefreshHours, marketDataProvider, marketDataScope, marketDataCountryCode, sessionIdleTimeoutMinutes, vaultIdleTimeoutMinutes, browserHeadless, browserChannel, autoUseReviewedApplicationAnswers, browserDebugEnabled,
+      JSON.stringify(sanitizeMatchScoringSignals(input.matchScoringSignals ?? safeJsonParse(storedPreferences?.match_signals_json, null))), now
+    );
+    client.prepare('UPDATE preferences SET remote_region_preference = ? WHERE id = 1').run(input.remoteRegionPreference === 'us-only' ? 'us-only' : 'any');
+    if (marketDataSelectionChanged) {
+      client.prepare('UPDATE labor_market_cache SET next_refresh_at = ?, last_error = NULL WHERE id = 1').run(now);
+    }
+    client.prepare('UPDATE job_matches SET scoring_version = 0').run();
+  }).immediate();
   invalidateRecommendationCache();
   enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:preferences', {}, 8);
   if (input.recommendationSemanticEnabled !== false) {
@@ -1268,6 +1271,34 @@ export function listEnabledPublicPageSourceIds(): string[] {
   return rows.map((row) => row.id);
 }
 
+function parseSourceHealthExclusionReasons(value: string | null | undefined): Array<{ reason: string; count: number }> {
+  try {
+    const parsed: unknown = JSON.parse(value ?? '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return Object.entries(parsed as Record<string, unknown>)
+        .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isSafeInteger(entry[1]) && entry[1] > 0)
+        .map(([reason, count]) => ({ reason, count }))
+        .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+    }
+  } catch { /* Older or malformed event data has no exclusion breakdown. */ }
+  return [];
+}
+
+export const MAX_SOURCE_HEALTH_EVENTS = 12_000;
+
+export function pruneSourceHealthEvents(maxEvents = MAX_SOURCE_HEALTH_EVENTS): void {
+  const retain = Number.isSafeInteger(maxEvents)
+    ? Math.max(1, Math.min(MAX_SOURCE_HEALTH_EVENTS, maxEvents))
+    : MAX_SOURCE_HEALTH_EVENTS;
+  const client = getDatabase().sqlite;
+  const total = (client.prepare('SELECT COUNT(*) AS count FROM source_health_events').get() as { count: number }).count;
+  if (total <= retain) return;
+  client.prepare(`
+    DELETE FROM source_health_events
+    WHERE id NOT IN (SELECT id FROM source_health_events ORDER BY id DESC LIMIT ?)
+  `).run(retain);
+}
+
 export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?: number): SourceHealthHistoryPage {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
   const query = beforeId === undefined
@@ -1297,19 +1328,10 @@ export function listSourceHealthHistory(sourceId: string, limit = 20, beforeId?:
     ? query.all(sourceId, safeLimit + 1)
     : query.all(sourceId, beforeId, safeLimit + 1)) as Array<SourceHealthHistoryItem & { exclusionReasonsJson?: string }>;
   return {
-    events: rows.slice(0, safeLimit).map(({ exclusionReasonsJson, ...event }) => {
-      let exclusionReasons: Array<{ reason: string; count: number }> = [];
-      try {
-        const parsed: unknown = JSON.parse(exclusionReasonsJson ?? '{}');
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          exclusionReasons = Object.entries(parsed as Record<string, unknown>)
-            .filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isSafeInteger(entry[1]) && entry[1] > 0)
-            .map(([reason, count]) => ({ reason, count }))
-            .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
-        }
-      } catch { /* Older or malformed event data has no exclusion breakdown. */ }
-      return { ...event, exclusionReasons };
-    }),
+    events: rows.slice(0, safeLimit).map(({ exclusionReasonsJson, ...event }) => ({
+      ...event,
+      exclusionReasons: parseSourceHealthExclusionReasons(exclusionReasonsJson)
+    })),
     hasMore: rows.length > safeLimit
   };
 }
@@ -1333,6 +1355,146 @@ export interface SourceIngestionStats {
   jobsShown: number;
   exclusionReasons: Array<{ reason: string; count: number }>;
   lastFetchedAt: string | null;
+}
+
+export function listSourceHealthHistories(sourceIds: string[], limit = 5): Record<string, SourceHealthHistoryPage> {
+  if (!sourceIds.length) return {};
+  const uniqueIds = [...new Set(sourceIds)];
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const rows = getDatabase().sqlite.prepare(`
+    WITH ranked AS (
+      SELECT id, source_configuration_id AS sourceId, search_run_id AS searchRunId,
+        status, started_at AS startedAt, completed_at AS completedAt,
+        duration_ms AS durationMs, jobs_returned AS jobsReturned,
+        jobs_discovered AS jobsDiscovered, jobs_fetched AS jobsFetched,
+        jobs_parsed AS jobsParsed, jobs_stored AS jobsStored,
+        jobs_deduplicated AS jobsDeduplicated, jobs_excluded AS jobsExcluded,
+        rejected_jobs AS rejectedJobs, exclusion_reasons_json AS exclusionReasonsJson,
+        error_code AS errorCode, error_message AS errorMessage,
+        ROW_NUMBER() OVER (PARTITION BY source_configuration_id ORDER BY id DESC) AS rowNumber
+      FROM source_health_events
+      WHERE source_configuration_id IN (${placeholders})
+    )
+    SELECT id, sourceId, searchRunId, status, startedAt, completedAt, durationMs,
+      jobsReturned, jobsDiscovered, jobsFetched, jobsParsed, jobsStored,
+      jobsDeduplicated, jobsExcluded, rejectedJobs, exclusionReasonsJson,
+      errorCode, errorMessage, rowNumber
+    FROM ranked
+    WHERE rowNumber <= ?
+    ORDER BY sourceId, id DESC
+  `).all(...uniqueIds, safeLimit + 1) as Array<SourceHealthHistoryItem & {
+    sourceId: string;
+    exclusionReasonsJson?: string;
+    rowNumber: number;
+  }>;
+  const grouped = new Map<string, SourceHealthHistoryPage>();
+  for (const row of rows) {
+    const { sourceId, exclusionReasonsJson, rowNumber, ...event } = row;
+    const page = grouped.get(sourceId) ?? { events: [], hasMore: false };
+    if (rowNumber <= safeLimit) {
+      page.events.push({
+        ...event,
+        exclusionReasons: parseSourceHealthExclusionReasons(exclusionReasonsJson)
+      });
+    } else {
+      page.hasMore = true;
+    }
+    grouped.set(sourceId, page);
+  }
+  return Object.fromEntries(uniqueIds.map((id) => [id, grouped.get(id) ?? { events: [], hasMore: false }]));
+}
+
+export function getSourceIngestionStatsForSources(sourceIds: string[], periodDays = 30): Record<string, SourceIngestionStats> {
+  if (!sourceIds.length) return {};
+  const uniqueIds = [...new Set(sourceIds)];
+  const safeDays = Math.max(1, Math.min(365, Math.floor(periodDays)));
+  const since = new Date(Date.now() - safeDays * 86400000).toISOString();
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const client = getDatabase().sqlite;
+  const aggregates = client.prepare(`
+    SELECT source_configuration_id AS sourceId, COUNT(*) AS fetchAttempts,
+      SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS successfulFetches,
+      SUM(CASE WHEN status = 'failure' THEN 1 ELSE 0 END) AS failedFetches,
+      SUM(jobs_returned) AS jobsReturned, SUM(jobs_discovered) AS jobsDiscovered,
+      SUM(jobs_fetched) AS jobsFetched, SUM(jobs_parsed) AS jobsParsed,
+      SUM(jobs_stored) AS jobsStored, SUM(jobs_deduplicated) AS jobsDeduplicated,
+      SUM(jobs_excluded) AS jobsExcluded, SUM(rejected_jobs) AS rejectedJobs,
+      MAX(completed_at) AS lastFetchedAt
+    FROM source_health_events
+    WHERE source_configuration_id IN (${placeholders}) AND completed_at >= ?
+    GROUP BY source_configuration_id
+  `).all(...uniqueIds, since) as Array<{
+    sourceId: string;
+    fetchAttempts: number;
+    successfulFetches: number | null;
+    failedFetches: number | null;
+    jobsReturned: number | null;
+    jobsDiscovered: number | null;
+    jobsFetched: number | null;
+    jobsParsed: number | null;
+    jobsStored: number | null;
+    jobsDeduplicated: number | null;
+    jobsExcluded: number | null;
+    rejectedJobs: number | null;
+    lastFetchedAt: string | null;
+  }>;
+  const reasonRows = client.prepare(`
+    SELECT source_configuration_id AS sourceId, exclusion_reasons_json AS exclusionReasonsJson
+    FROM source_health_events
+    WHERE source_configuration_id IN (${placeholders}) AND completed_at >= ? AND status = 'success'
+  `).all(...uniqueIds, since) as Array<{ sourceId: string; exclusionReasonsJson: string | null }>;
+  const shownRows = client.prepare(`
+    SELECT r.source_configuration_id AS sourceId, COUNT(DISTINCT j.id) AS count
+    FROM job_source_records r
+    JOIN job_postings j ON j.id = r.job_posting_id
+    LEFT JOIN job_matches m ON m.job_posting_id = j.id
+    LEFT JOIN job_dispositions d ON d.job_posting_id = j.id
+    WHERE r.source_configuration_id IN (${placeholders})
+      AND COALESCE(m.excluded, 0) = 0
+      AND COALESCE(d.state, '') != 'hidden'
+    GROUP BY r.source_configuration_id
+  `).all(...uniqueIds) as Array<{ sourceId: string; count: number }>;
+  const aggregateBySource = new Map(aggregates.map((row) => [row.sourceId, row]));
+  const shownBySource = new Map(shownRows.map((row) => [row.sourceId, row.count]));
+  const reasonsBySource = new Map<string, Map<string, number>>();
+  for (const row of reasonRows) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(row.exclusionReasonsJson ?? '{}'); } catch { continue; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+    const counts = reasonsBySource.get(row.sourceId) ?? new Map<string, number>();
+    for (const [reason, count] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof count === 'number' && Number.isSafeInteger(count) && count > 0) {
+        counts.set(reason, (counts.get(reason) ?? 0) + count);
+      }
+    }
+    reasonsBySource.set(row.sourceId, counts);
+  }
+
+  return Object.fromEntries(uniqueIds.map((sourceId) => {
+    const aggregate = aggregateBySource.get(sourceId);
+    const reasonCounts = reasonsBySource.get(sourceId) ?? new Map<string, number>();
+    return [sourceId, {
+      periodDays: safeDays,
+      fetchAttempts: aggregate?.fetchAttempts ?? 0,
+      successfulFetches: aggregate?.successfulFetches ?? 0,
+      failedFetches: aggregate?.failedFetches ?? 0,
+      jobsReturned: aggregate?.jobsReturned ?? 0,
+      jobsDiscovered: aggregate?.jobsDiscovered ?? 0,
+      jobsFetched: aggregate?.jobsFetched ?? 0,
+      jobsParsed: aggregate?.jobsParsed ?? 0,
+      jobsStored: aggregate?.jobsStored ?? 0,
+      jobsInserted: aggregate?.jobsStored ?? 0,
+      jobsDeduplicated: aggregate?.jobsDeduplicated ?? 0,
+      jobsMerged: aggregate?.jobsDeduplicated ?? 0,
+      jobsExcluded: aggregate?.jobsExcluded ?? 0,
+      rejectedJobs: aggregate?.rejectedJobs ?? 0,
+      jobsShown: shownBySource.get(sourceId) ?? 0,
+      exclusionReasons: [...reasonCounts].map(([reason, count]) => ({ reason, count }))
+        .toSorted((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)).slice(0, 10),
+      lastFetchedAt: aggregate?.lastFetchedAt ?? null
+    }];
+  }));
 }
 
 export function getSourceIngestionStats(sourceId: string, periodDays = 30): SourceIngestionStats {
@@ -1420,13 +1582,13 @@ export function getSourceIngestionStats(sourceId: string, periodDays = 30): Sour
 export function addSource(input: { kind: SourceConfig['kind']; displayName: string; identifier: string; enabled?: boolean }) {
   const id = randomUUID();
   const displayName = input.displayName.trim();
-  const tenantUrlKinds = ["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"];
-  const identifier = input.kind === 'public_page' || tenantUrlKinds.includes(input.kind)
+  const tenantUrlKinds = new Set(["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"]);
+  const identifier = input.kind === 'public_page' || tenantUrlKinds.has(input.kind)
     ? normalizePublicHttpsUrl(input.identifier)
     : input.identifier.trim();
   if (!displayName || displayName.length > 100) throw new Error('Enter a source name between 1 and 100 characters.');
   const validIdentifier = identifier !== null && (
-    tenantUrlKinds.includes(input.kind)
+    tenantUrlKinds.has(input.kind)
       ? detectEmployerBoardFromUrl(identifier)?.kind === input.kind
       : input.kind === 'workday'
       ? /^[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\/[a-z0-9_-]+$/i.test(identifier)
@@ -1561,17 +1723,17 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', inc
       m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition, j.is_government AS isGovernment,
       COALESCE(
         j.manual_url,
-        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
       COALESCE((SELECT group_concat(DISTINCT source_name) FROM (
-        SELECT s.display_name AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
+        SELECT CASE WHEN s.kind = 'remotive' THEN 'Remotive' ELSE s.display_name END AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
         UNION
         SELECT f.display_name AS source_name FROM custom_feed_job_records r JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
         UNION
@@ -1748,17 +1910,17 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
       semantic_match.similarity AS semanticSimilarity, ${relevanceExpression} AS searchRelevance, d.state AS disposition,
       COALESCE(
         j.manual_url,
-        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
       COALESCE((SELECT group_concat(DISTINCT source_name) FROM (
-        SELECT s.display_name AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
+        SELECT CASE WHEN s.kind = 'remotive' THEN 'Remotive' ELSE s.display_name END AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
         UNION
         SELECT f.display_name AS source_name FROM custom_feed_job_records r JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
         UNION
@@ -2028,7 +2190,7 @@ export function listLocalJobsForFederation(
   const conditions = [
     "j.status != 'closed'",
     "(EXISTS (SELECT 1 FROM job_source_records source_row WHERE source_row.job_posting_id = j.id) OR EXISTS (SELECT 1 FROM custom_feed_job_records feed_row WHERE feed_row.job_posting_id = j.id))",
-    "NOT EXISTS (SELECT 1 FROM job_source_records restricted_record JOIN source_configurations restricted_source ON restricted_source.id = restricted_record.source_configuration_id WHERE restricted_record.job_posting_id = j.id AND restricted_source.kind = 'himalayas')",
+    "NOT EXISTS (SELECT 1 FROM job_source_records restricted_record JOIN source_configurations restricted_source ON restricted_source.id = restricted_record.source_configuration_id WHERE restricted_record.job_posting_id = j.id AND restricted_source.kind IN ('himalayas','remotive'))",
     "(j.valid_through IS NULL OR j.valid_through > ?)"
   ];
   const values: Array<string | number> = [new Date().toISOString()];
@@ -2067,7 +2229,7 @@ export function listLocalJobsForFederation(
         (SELECT apply_url FROM custom_feed_job_records feed_row WHERE feed_row.job_posting_id = j.id ORDER BY feed_row.retrieved_at DESC LIMIT 1)
       ) AS applyUrl,
       COALESCE((SELECT group_concat(DISTINCT source_name) FROM (
-        SELECT source.display_name AS source_name FROM job_source_records source_row
+        SELECT CASE WHEN source.kind = 'remotive' THEN 'Remotive' ELSE source.display_name END AS source_name FROM job_source_records source_row
           JOIN source_configurations source ON source.id = source_row.source_configuration_id
           WHERE source_row.job_posting_id = j.id
         UNION
@@ -2190,11 +2352,12 @@ export async function runSearch(input: {
         nearbyPostalCodes: nearbyUsPostalCodes(pref.postalCode, locationLabel, pref.radiusMiles, 3),
         radiusMiles: pref.radiusMiles
       }, diagnostics);
-      return { source, customFeed: null as CustomFeed | null, jobs, recordsSeen: diagnostics.recordsSeen || jobs.length, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt: sourceStartedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
+      return { source, customFeed: null as CustomFeed | null, detectedFormat: null, jobs, recordsSeen: diagnostics.recordsSeen || jobs.length, recordsRejected: diagnostics.recordsRejected, recordsDeduplicated: diagnostics.recordsDeduplicated, error: null as string | null, errorCode: null as string | null, startedAt: sourceStartedAt, completedAt: nowIso(), durationMs: Math.max(0, Date.now() - requestStartedAt) };
     } catch (error) {
       return {
         source,
         customFeed: null as CustomFeed | null,
+        detectedFormat: null,
         jobs: [] as RemoteJob[],
         recordsSeen: diagnostics?.recordsSeen ?? 0,
         recordsRejected: diagnostics.recordsRejected,
@@ -2211,12 +2374,13 @@ export async function runSearch(input: {
     const requestStartedAt = Date.now();
     const checkedAt = new Date(requestStartedAt).toISOString();
     try {
-      const jobs = await fetchCustomFeedJobs(feed);
+      const feedResult = await fetchCustomFeedJobs(feed);
       return {
         source: { id: feed.id, displayName: feed.displayName },
         customFeed: feed,
-        jobs,
-        recordsSeen: jobs.length,
+        jobs: feedResult.jobs,
+        detectedFormat: feedResult.detectedFormat,
+        recordsSeen: feedResult.jobs.length,
         recordsRejected: 0,
         recordsDeduplicated: 0,
         error: null as string | null,
@@ -2235,6 +2399,7 @@ export async function runSearch(input: {
         recordsDeduplicated: 0,
         error: error instanceof Error ? error.message.slice(0, 250) : 'Custom feed request failed.',
         errorCode: 'CUSTOM_FEED_FAILED',
+        detectedFormat: null,
         startedAt: checkedAt,
         completedAt: nowIso(),
         durationMs: Math.max(0, Date.now() - requestStartedAt)
@@ -2284,7 +2449,13 @@ export async function runSearch(input: {
     if (result.error) {
       errorCount++;
       if (result.customFeed) {
-        recordCustomFeedCheck(result.customFeed.id, { checkedAt: result.completedAt, jobCount: 0, error: result.error });
+        recordCustomFeedCheck(result.customFeed.id, {
+          checkedAt: result.completedAt,
+          durationMs: result.durationMs,
+          jobCount: 0,
+          detectedFormat: result.detectedFormat,
+          error: result.error
+        });
       } else {
         client.prepare('UPDATE source_configurations SET last_error_at = ?, last_error_code = ? WHERE id = ?').run(result.completedAt, result.errorCode ?? 'FETCH_FAILED', result.source.id);
         client.prepare(`
@@ -2298,7 +2469,13 @@ export async function runSearch(input: {
       continue;
     }
     if (result.customFeed) {
-      recordCustomFeedCheck(result.customFeed.id, { checkedAt: result.completedAt, jobCount: result.jobs.length, error: null });
+      recordCustomFeedCheck(result.customFeed.id, {
+        checkedAt: result.completedAt,
+        durationMs: result.durationMs,
+        jobCount: result.jobs.length,
+        detectedFormat: result.detectedFormat,
+        error: null
+      });
     } else {
       client.prepare('UPDATE source_configurations SET last_success_at = ?, last_error_at = NULL, last_error_code = NULL WHERE id = ?').run(result.completedAt, result.source.id);
       successfulSourceIds.push(result.source.id);
@@ -2500,9 +2677,34 @@ export async function runSearch(input: {
           updated_at = excluded.updated_at`)
         .run(jobId, identityClusterKey, result.customFeed ? null : result.source.id, sourcePriority, retrievedAt);
       if (previousCluster && previousCluster.clusterKey !== identityClusterKey) {
-        client.prepare(`UPDATE job_identity_clusters SET member_count =
-          (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?), updated_at = ?
-          WHERE cluster_key = ?`).run(previousCluster.clusterKey, retrievedAt, previousCluster.clusterKey);
+        const previousCanonical = client.prepare(`
+          SELECT member.job_posting_id AS jobPostingId,
+            member.source_configuration_id AS sourceConfigurationId,
+            member.source_priority AS sourcePriority
+          FROM job_identity_cluster_members member
+          JOIN job_postings posting ON posting.id = member.job_posting_id
+          WHERE member.cluster_key = ?
+          ORDER BY member.source_priority ASC, posting.first_seen_at ASC, member.job_posting_id ASC
+          LIMIT 1
+        `).get(previousCluster.clusterKey) as {
+          jobPostingId: string;
+          sourceConfigurationId: string | null;
+          sourcePriority: number;
+        } | undefined;
+        if (previousCanonical) {
+          client.prepare(`UPDATE job_identity_clusters SET
+            canonical_job_posting_id = ?,
+            member_count = (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?),
+            employer_ats_source_id = ?,
+            canonical_source_priority = ?,
+            updated_at = ?
+            WHERE cluster_key = ?`)
+            .run(previousCanonical.jobPostingId, previousCluster.clusterKey,
+              previousCanonical.sourcePriority === 0 ? previousCanonical.sourceConfigurationId : null,
+              previousCanonical.sourcePriority, retrievedAt, previousCluster.clusterKey);
+        } else {
+          client.prepare('DELETE FROM job_identity_clusters WHERE cluster_key = ?').run(previousCluster.clusterKey);
+        }
       }
       client.prepare(`UPDATE job_identity_clusters SET
         member_count = (SELECT COUNT(*) FROM job_identity_cluster_members WHERE cluster_key = ?),
@@ -2540,6 +2742,7 @@ export async function runSearch(input: {
     }
     if (!result.customFeed && 'kind' in result.source && result.source.kind === 'public_page') acknowledgePublicPageCrawl(result.source.id);
   }
+  pruneSourceHealthEvents();
   if (successfulSourceIds.length > 0) {
     const placeholders = successfulSourceIds.map(() => '?').join(', ');
     client.prepare(`
@@ -2746,16 +2949,16 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       (SELECT group_concat(DISTINCT cs.source) FROM candidate_sources cs WHERE cs.id=j.id) AS candidateSources,
       COALESCE(
         j.manual_url,
-        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         j.manual_url
       ) AS applyUrl,
       (SELECT group_concat(DISTINCT source_name) FROM (
-        SELECT s.display_name AS source_name FROM job_source_records r
+        SELECT CASE WHEN s.kind = 'remotive' THEN 'Remotive' ELSE s.display_name END AS source_name FROM job_source_records r
           JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
         UNION
         SELECT f.display_name AS source_name FROM custom_feed_job_records r
@@ -3053,18 +3256,31 @@ export function listApplications(): ApplicationListItem[] {
     a.final_reviewed_at AS finalReviewedAt, a.browser_application_url AS browserApplicationUrl,
     j.title, j.employer_name AS employerName, j.location_text AS locationText,
     COALESCE(
-      (SELECT NULLIF(r.source_url, '') FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC, r.id DESC LIMIT 1),
+      (SELECT NULLIF(r.source_url, '') FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC, r.id DESC LIMIT 1),
       (SELECT NULLIF(r.source_url, '') FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC, r.id DESC LIMIT 1),
       NULLIF(j.manual_url, '')
     ) AS postingUrl,
     a.job_posting_id AS jobPostingId
     FROM applications a JOIN job_postings j ON j.id = a.job_posting_id
     ORDER BY CASE WHEN a.follow_up_at IS NULL THEN 1 ELSE 0 END, a.follow_up_at, a.updated_at DESC`).all() as Array<Omit<ApplicationListItem, 'history' | 'preparationChecklist'> & { preparationChecklistJson: string }>;
-  const readHistory = client.prepare('SELECT from_status AS fromStatus, to_status AS toStatus, occurred_at AS occurredAt FROM application_status_events WHERE application_id = ? ORDER BY occurred_at ASC');
+  const historyRows = client.prepare(`
+    SELECT event.application_id AS applicationId,
+      event.from_status AS fromStatus, event.to_status AS toStatus,
+      event.occurred_at AS occurredAt
+    FROM applications application
+    JOIN application_status_events event ON event.application_id = application.id
+    ORDER BY application.id ASC, event.occurred_at ASC
+  `).all() as Array<ApplicationStatusEvent & { applicationId: string }>;
+  const histories = new Map<string, ApplicationStatusEvent[]>();
+  for (const { applicationId, ...event } of historyRows) {
+    const history = histories.get(applicationId) ?? [];
+    history.push(event);
+    histories.set(applicationId, history);
+  }
   return applications.map(({ preparationChecklistJson, ...application }) => ({
     ...application,
     preparationChecklist: parseApplicationPreparationChecklist(preparationChecklistJson),
-    history: readHistory.all(application.id) as ApplicationStatusEvent[]
+    history: histories.get(application.id) ?? []
   }));
 }
 

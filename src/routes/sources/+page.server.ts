@@ -1,8 +1,8 @@
 import { redirect } from '@sveltejs/kit';
-import { listEnabledPublicPageSourceIds, listSourcesPage, listSourceHealthHistory, getSourceIngestionStats } from '#lib/server/jobs.js';
+import { listEnabledPublicPageSourceIds, listSourcesPage, listSourceHealthHistories, getSourceIngestionStatsForSources } from '#lib/server/jobs.js';
 import { listCustomBoards } from '#lib/server/custom-boards.js';
-import { listCustomFeeds } from '#lib/server/custom-feeds.js';
-import { getSourceAccessDefaults, getSourceAccessPolicy, listPendingSourceAccessPolicyCandidates, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
+import { listCustomFeeds, listCustomFeedHealthHistories } from '#lib/server/custom-feeds.js';
+import { getSourceAccessDefaults, getSourceAccessPolicies, listPendingSourceAccessPolicyCandidates, requiresSourceAccessPolicy } from '#lib/server/source-access.js';
 import { searchEmployerBoardDirectory } from '#lib/server/employer-boards.js';
 import { EMPLOYER_BOARD_DIRECTORY_AS_OF, EMPLOYER_BOARD_DIRECTORY_NAMES_URL, EMPLOYER_BOARD_DIRECTORY_SOURCE_URL, EMPLOYER_BOARD_DIRECTORY_LICENSE_URL, EMPLOYER_BOARD_DIRECTORY_LIVE_COUNT, EMPLOYER_BOARD_DIRECTORY_EMPTY_COUNT, EMPLOYER_BOARD_DIRECTORY_CURATED_COUNT } from '#lib/employer-board-directory.js';
 import type { PageServerLoad } from './$types.js';
@@ -22,12 +22,37 @@ export const load: PageServerLoad = ({ locals, url }) => {
     pageSize: sourcePageSize
   });
   const employerBoardDirectory = searchEmployerBoardDirectory({ page: 1, pageSize: 30 });
+  const pageSourceIds = sourcePageResult.sources.map((source) => source.id);
+  const sourceHealthHistories = listSourceHealthHistories(pageSourceIds, 5);
+  const sourceIngestionStats = getSourceIngestionStatsForSources(pageSourceIds, 30);
+  const sourceAccessDefaults = getSourceAccessDefaults();
+  const sourceAccessPolicies = getSourceAccessPolicies(pageSourceIds, sourceAccessDefaults);
+  const customFeeds = listCustomFeeds(sourceAccessDefaults);
+  const customFeedHealthHistories = listCustomFeedHealthHistories(customFeeds.map((feed) => feed.id), 5);
   return {
     sources: sourcePageResult.sources.map((source) => ({
       ...source,
-      healthHistory: listSourceHealthHistory(source.id, 5),
-      ingestionStats: getSourceIngestionStats(source.id, 30),
-      accessPolicy: getSourceAccessPolicy(source.id),
+      healthHistory: sourceHealthHistories[source.id] ?? { events: [], hasMore: false },
+      ingestionStats: sourceIngestionStats[source.id] ?? {
+        periodDays: 30,
+        fetchAttempts: 0,
+        successfulFetches: 0,
+        failedFetches: 0,
+        jobsReturned: 0,
+        jobsDiscovered: 0,
+        jobsFetched: 0,
+        jobsParsed: 0,
+        jobsStored: 0,
+        jobsInserted: 0,
+        jobsDeduplicated: 0,
+        jobsMerged: 0,
+        jobsExcluded: 0,
+        rejectedJobs: 0,
+        jobsShown: 0,
+        exclusionReasons: [],
+        lastFetchedAt: null
+      },
+      accessPolicy: sourceAccessPolicies[source.id] ?? null,
       requiresAccessReview: requiresSourceAccessPolicy(source.kind)
     })),
     sourceTotal: sourcePageResult.total,
@@ -40,7 +65,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     sourceStatus,
     enabledPublicPageSourceIds: listEnabledPublicPageSourceIds(),
     bulkPolicyCandidates: listPendingSourceAccessPolicyCandidates(),
-    sourceAccessDefaults: getSourceAccessDefaults(),
+    sourceAccessDefaults,
     employerBoards: employerBoardDirectory.boards,
     employerBoardTotal: employerBoardDirectory.total,
     employerBoardPageCount: employerBoardDirectory.pageCount,
@@ -54,6 +79,6 @@ export const load: PageServerLoad = ({ locals, url }) => {
     employerBoardLicenseUrl: EMPLOYER_BOARD_DIRECTORY_LICENSE_URL,
     employerBoardAttributionUrl: 'https://lastroundai.com/blog/salary-transparency-study-2026',
     customBoards: listCustomBoards(),
-    customFeeds: listCustomFeeds()
+    customFeeds: customFeeds.map((feed) => ({ ...feed, healthHistory: customFeedHealthHistories[feed.id] ?? { events: [], hasMore: false } }))
   };
 };

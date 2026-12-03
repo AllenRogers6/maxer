@@ -6,7 +6,7 @@ const password = 'maxer-cross-feature-e2e-password';
 const sameOriginHeaders = { origin: 'http://127.0.0.1:4173' };
 
 const themePresets = {
-  teal: '#0D9488',
+  teal: '#0A786B',
   ocean: '#2563EB',
   forest: '#23835B',
   violet: '#7656C8',
@@ -48,39 +48,81 @@ async function captureVisual(page: Page, testInfo: TestInfo, name: string): Prom
 async function auditAccessibleNames(page: Page, route: string): Promise<void> {
   const issues = await page.evaluate(() => {
     const failures: string[] = [];
-    const interactive = document.querySelectorAll<HTMLElement>(
-      'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"]'
-    );
-    for (const element of interactive) {
-      if (element.getClientRects().length === 0) continue;
-      const clone = element.cloneNode(true) as HTMLElement;
-      clone.querySelectorAll('[aria-hidden="true"]').forEach((child) => child.remove());
-      const labelledBy = element.getAttribute('aria-labelledby')?.split(/\\s+/).filter(Boolean) ?? [];
-      const referencedName = labelledBy.map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
-      const labels = (element as HTMLInputElement).labels;
-      const associatedName = labels ? Array.from(labels).map((label) => label.textContent?.trim() ?? '').join(' ').trim() : '';
-      const name = [
-        element.getAttribute('aria-label')?.trim(),
-        referencedName,
-        associatedName,
-        clone.textContent?.replace(/\\s+/g, ' ').trim(),
-        element.getAttribute('title')?.trim(),
-        (element as HTMLInputElement).value?.trim()
-      ].find((value) => Boolean(value));
-      if (!name) failures.push('Interactive element has no accessible name: ' + element.outerHTML.slice(0, 180));
-      for (const attribute of ['aria-labelledby', 'aria-describedby']) {
-        const ids = element.getAttribute(attribute)?.split(/\\s+/).filter(Boolean) ?? [];
-        for (const id of ids) if (!document.getElementById(id)) failures.push('Missing ' + attribute + ' target #' + id);
+    const disclosures = Array.from(document.querySelectorAll<HTMLDetailsElement>('details'));
+    const disclosureStates = disclosures.map((details) => details.open);
+    disclosures.forEach((details) => { details.open = true; });
+
+    try {
+      const idCounts = new Map<string, number>();
+      document.querySelectorAll('[id]').forEach((element) => {
+        const id = element.id;
+        idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+      });
+      for (const [id, count] of idCounts) {
+        if (count > 1) failures.push('Duplicate id "' + id + '" appears ' + count + ' times.');
       }
+
+      const interactive = document.querySelectorAll<HTMLElement>(
+        'button, a[href], summary, input:not([type="hidden"]), select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="tab"], [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
+      );
+      for (const element of interactive) {
+        if (element.getClientRects().length === 0 || element.closest('[aria-hidden="true"], [inert]') || getComputedStyle(element).visibility === 'hidden') continue;
+        const clone = element.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll('[aria-hidden="true"], [hidden], [inert]').forEach((child) => child.remove());
+        const labelledBy = element.getAttribute('aria-labelledby')?.split(/\s+/).filter(Boolean) ?? [];
+        const referencedName = labelledBy.map((id) => document.getElementById(id)?.textContent?.trim() ?? '').join(' ').trim();
+        const labels = (element as HTMLInputElement).labels;
+        const associatedName = labels ? Array.from(labels).map((label) => label.textContent?.trim() ?? '').join(' ').trim() : '';
+        const input = element instanceof HTMLInputElement ? element : null;
+        const inputActionName = input && ['button', 'submit', 'reset'].includes(input.type)
+          ? input.value.trim()
+          : '';
+        const inputAlternative = input?.alt.trim() ?? '';
+        const imageAlternatives = [
+          ...(element instanceof HTMLImageElement ? [element.alt] : []),
+          ...Array.from(clone.querySelectorAll('img')).map((image) => image.alt)
+        ].filter(Boolean).join(' ');
+        const svgAlternatives = Array.from(clone.querySelectorAll('svg title'))
+          .map((title) => title.textContent?.trim() ?? '')
+          .filter(Boolean)
+          .join(' ');
+        const embeddedAlternativeText = Array.from(clone.querySelectorAll<HTMLImageElement>('img[alt], area[alt], input[type="image"][alt]'))
+          .map((image) => image.getAttribute('alt')?.trim() ?? '')
+          .filter(Boolean)
+          .join(' ');
+        const name = [
+          element.getAttribute('aria-label')?.trim(),
+          referencedName,
+          associatedName,
+          embeddedAlternativeText,
+          clone.textContent?.replace(/\s+/g, ' ').trim(),
+          imageAlternatives,
+          svgAlternatives,
+          inputAlternative,
+          element.getAttribute('title')?.trim(),
+          inputActionName
+        ].find((value) => Boolean(value));
+        if (!name) failures.push('Interactive element has no accessible name: ' + element.outerHTML.slice(0, 180));
+        for (const attribute of ['aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'aria-flowto']) {
+          const ids = element.getAttribute(attribute)?.split(/\s+/).filter(Boolean) ?? [];
+          for (const id of ids) if (!document.getElementById(id)) failures.push('Missing ' + attribute + ' target #' + id);
+        }
+      }
+
+      document.querySelectorAll('img').forEach((image) => {
+        if (!image.hasAttribute('alt')) failures.push('Image is missing an alt attribute: ' + image.outerHTML.slice(0, 180));
+      });
+
+      document.querySelectorAll<HTMLLabelElement>('label[for]').forEach((label) => {
+        if (!document.getElementById(label.htmlFor)) failures.push('Label points to a missing control #' + label.htmlFor);
+      });
+
+      const main = document.querySelector('main');
+      if (!main) failures.push('Page is missing its main landmark.');
+      else if (main.querySelectorAll('h1').length !== 1) failures.push('Main landmark must contain exactly one level-one heading.');
+    } finally {
+      disclosures.forEach((details, index) => { details.open = disclosureStates[index] ?? false; });
     }
-
-    document.querySelectorAll('img').forEach((image) => {
-      if (!image.hasAttribute('alt')) failures.push('Image is missing an alt attribute: ' + image.outerHTML.slice(0, 180));
-    });
-
-    const main = document.querySelector('main');
-    if (!main) failures.push('Page is missing its main landmark.');
-    else if (main.querySelectorAll('h1').length !== 1) failures.push('Main landmark must contain exactly one level-one heading.');
 
     return failures;
   });
@@ -458,6 +500,20 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
     await expect(page.locator('body'), route + ' must not show an internal error').not.toContainText('Internal Error');
     await auditAccessibleNames(page, route);
 
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('Tab');
+    const keyboardFocus = await page.evaluate(() => {
+      const active = document.activeElement as HTMLElement | null;
+      return {
+        atDocumentRoot: active === document.body || active === document.documentElement,
+        tabIndex: active?.tabIndex ?? -1,
+        outlineWidth: Number.parseFloat(active ? getComputedStyle(active).outlineWidth : '0')
+      };
+    });
+    expect(keyboardFocus.atDocumentRoot, route + ' must expose a keyboard tab stop').toBe(false);
+    expect(keyboardFocus.tabIndex, route + ' first tab stop must be keyboard reachable').toBeGreaterThanOrEqual(0);
+    expect(keyboardFocus.outlineWidth, route + ' must show a visible keyboard focus indicator').toBeGreaterThanOrEqual(2);
+
     for (const theme of themeMatrix) await applyAndCheckTheme(page, theme, route);
 
     await page.evaluate((preferences) => {
@@ -473,6 +529,8 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
 
   const responsiveViewports = [
     { width: 1440, height: 1000 },
+    // 640 CSS pixels represents a 1280px desktop viewport at 200% browser zoom.
+    { width: 640, height: 512 },
     { width: 1024, height: 768 },
     { width: 768, height: 1024 },
     { width: 390, height: 844 },

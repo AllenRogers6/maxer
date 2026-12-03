@@ -19,6 +19,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Topic | Guide |
 | --- | --- |
 | First-run setup and profile onboarding | [First-run onboarding](first-run-onboarding.md) |
+| Saved search/recommendation profiles and encrypted profile sync | [Personalization and workspace migration](workspace-migration.md) |
 | Career assessment, occupational fit, and learning resources | [Find My Career](find-my-career.md) |
 | Discovery matching and freshness | [Discovery intelligence](discovery-intelligence.md) |
 | Labor-market indicators | [Labor-market insights](labor-market-insights.md) |
@@ -27,8 +28,10 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Upcoming application dates, career tasks, personal events, and calendar export | [Coming Up planner](coming-up.md) |
 | Offer terms, priorities, and negotiation planning | [Offer evaluation and negotiation](offer-evaluation.md) |
 | Job shortlisting, reasoned decisions, and side-by-side comparison | [Job decisions](job-decisions.md) |
-| Plugin packages and JavaScript SDK | [Plugin development](plugins.md) |
+| Plugin packages, JavaScript SDK, and built-in starter gallery | [Plugin development](plugins.md) |
+| Email, calendar subscriptions, networking, and provider adapters | [Ecosystem integrations](integrations-and-provider-coverage.md) |
 | Local model setup and AI data controls | [Local AI](local-ai.md) |
+| Shared visual design tokens and component contracts | [UI system](ui-system.md) |
 
 ## Source and operator guides
 
@@ -39,6 +42,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Live provider verification | [Live source verification](live-source-verification.md) |
 | Independent-database clusters | [Distributed sharding](distributed-sharding.md) |
 | Backup and restore | [Backup and restore](backup-restore.md) |
+| Portable encrypted workspace migration | [Workspace migration](workspace-migration.md) |
 | Database encryption | [Database at-rest encryption](security/database-at-rest-encryption.md) |
 | Linux desktop keyring setup | [Linux keyring setup](security/linux-keyring-setup.md) |
 | Bundled geographic reference data | [Offline geographic data](../data/README.md) |
@@ -48,6 +52,9 @@ This index is the maintained entry point for project documentation. Prefer impro
 
 - [Chromium browser extension](../browser-extension/README.md)
 - [Portable release launcher instructions](../release/README.txt)
+- [Pre-release validation gates](pre-release-validation.md)
+- [Code signing and notarization strategy](code-signing-and-notarization.md)
+- [Resume tailoring quality evaluation](resume-tailoring-quality-evaluation.md)
 - [Algorithm inventory and evaluation guidance](algorithm-audit.md)
 - [Junkie form-analysis internals](../src/lib/server/junkie/README.md)
 - [Security review triggers and residual risks](security/threat-model.md)

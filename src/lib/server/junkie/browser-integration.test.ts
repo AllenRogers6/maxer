@@ -89,7 +89,11 @@ describe('Junkie live browser integration contracts', () => {
   it('scans native and custom controls independently without replacing the native scan', () => {
     expect(questionWorkflowSource).toContain('const nativeControls =');
     expect(questionWorkflowSource).toContain('const customControls =');
-    expect(questionWorkflowSource).toContain('const controls: BrowserQuestionControl[] = [...nativeControls, ...customControls]');
+    expect(questionWorkflowSource).toContain('const questionControls: BrowserQuestionControl[] = [...nativeControls, ...customControls]');
+    expect(questionWorkflowSource).toContain('const captureNativeControls: JunkieCaptureDescriptor[] = await session.page.locator');
+    expect(questionWorkflowSource).toContain('const captureDescriptors: JunkieCaptureDescriptor[] = [');
+    expect(questionWorkflowSource).toContain('...customControls.filter');
+    expect(questionWorkflowSource).toContain('...captureNativeControls');
     expect(questionWorkflowSource).toContain('questionSelectorSignature');
     expect(questionWorkflowSource).toContain('JUNKIE_CUSTOM_CONTROL_SELECTOR');
   });

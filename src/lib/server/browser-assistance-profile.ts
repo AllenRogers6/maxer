@@ -333,7 +333,7 @@ export function parseConfirmedProfileName(fullName: string): {
   }
   surnameStart = Math.max(1, Math.min(tokens.length - 1, surnameStart));
   const middleName = tokens.slice(1, surnameStart).join(' ');
-  const middleToken = middleName.split(/\s+/).filter(Boolean)[0] ?? '';
+  const middleToken = middleName.split(/\s+/).find(Boolean) ?? '';
   return {
     firstName: tokens[0] ?? '',
     middleName,
@@ -603,9 +603,9 @@ function profileDateOptionMatches(
       ['may'], ['june', 'jun'], ['july', 'jul'], ['august', 'aug'],
       ['september', 'sep', 'sept'], ['october', 'oct'], ['november', 'nov'], ['december', 'dec']
     ][month - 1] ?? [];
-    const aliases = [String(month), String(month).padStart(2, '0'), ...names]
-      .map(normalizeApplicationAnswerOption);
-    return options.some((option) => aliases.includes(option));
+    const aliases = new Set([String(month), String(month).padStart(2, '0'), ...names]
+      .map(normalizeApplicationAnswerOption));
+    return options.some((option) => aliases.has(option));
   }
   if (/\b(?:year|yyyy)\b/.test(signal)) return options.includes(year);
   return false;
@@ -620,11 +620,11 @@ export function confirmedProfileOptionMatches(
 ): boolean {
   if (control && profileDateOptionMatches(field, answer, optionLabel, optionValue, control)) return true;
   const target = normalizeApplicationAnswerOption(answer);
-  const options = [optionLabel, optionValue].map(normalizeApplicationAnswerOption).filter(Boolean);
+  const options = new Set([optionLabel, optionValue].map(normalizeApplicationAnswerOption).filter(Boolean));
   if (!target) return false;
-  if (options.includes(target)) return true;
+  if (options.has(target)) return true;
   if (field !== 'skillsSummary') return false;
-  return skillEquivalentPhrases(answer).some((phrase) => options.includes(normalizeApplicationAnswerOption(phrase)));
+  return skillEquivalentPhrases(answer).some((phrase) => options.has(normalizeApplicationAnswerOption(phrase)));
 }
 
 function profileCollectionValueForControl(
@@ -775,8 +775,8 @@ export function matchesConfirmedProfileControl(
   if (expected.autocomplete && !['off', 'on'].includes(expected.autocomplete) &&
     expected.autocomplete === candidate.autocomplete) return true;
   const expectedLabels = [expected.label, expected.ariaLabel, expected.placeholder, expected.description].map(normalizeProfileControlLabel).filter(Boolean);
-  const candidateLabels = [candidate.label, candidate.ariaLabel, candidate.placeholder, candidate.description].map(normalizeProfileControlLabel).filter(Boolean);
-  return expectedLabels.some((label) => candidateLabels.includes(label));
+  const candidateLabels = new Set([candidate.label, candidate.ariaLabel, candidate.placeholder, candidate.description].map(normalizeProfileControlLabel).filter(Boolean));
+  return expectedLabels.some((label) => candidateLabels.has(label));
 }
 
 export function resolveConfirmedProfileControlIndex(

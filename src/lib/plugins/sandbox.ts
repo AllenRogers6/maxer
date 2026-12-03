@@ -126,7 +126,9 @@ const BOOTSTRAP = String.raw`(() => {
     },
     data: Object.freeze({
       jobs: () => request('data.jobs'),
-      applications: () => request('data.applications')
+      applications: () => request('data.applications'),
+      planner: () => request('data.planner'),
+      networking: () => request('data.networking')
     }),
     actions: Object.freeze({
       saveJob: (jobId) => request('jobs.save', { jobId }),

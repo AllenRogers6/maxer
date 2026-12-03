@@ -153,26 +153,31 @@ try {
   await page.getByRole('button', { name: 'Finish setup and open Maxer' }).click();
   await page.waitForURL((url) => url.pathname === '/');
 
+  // Dismiss the first-run Local AI prompt before testing navigation interactions.
+  const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
+  await expect(localAiSetup).toBeVisible();
+  await localAiSetup.getByRole('button', { name: 'Not now' }).click();
+  await expect(localAiSetup).toBeHidden();
+
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileMenu = page.getByRole('button', { name: 'Open navigation menu' });
+  const mobileMenu = page.locator('.mobile-menu-toggle');
   const primaryNavigation = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(mobileMenu).toHaveAttribute('aria-label', 'Open navigation menu');
   await expect(mobileMenu).toHaveAttribute('aria-controls', 'primary-navigation');
   await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
+  await mobileMenu.click();
+  await expect(mobileMenu).toHaveAttribute('aria-label', 'Close navigation menu');
+  await expect(mobileMenu).toHaveAttribute('aria-expanded', 'true');
+  await expect(primaryNavigation.getByRole('link', { name: 'Decisions' })).toBeVisible();
   await mobileMenu.focus();
-  await mobileMenu.press('Enter');
-  await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute('aria-expanded', 'true');
-  await expect(primaryNavigation.getByRole('link', { name: 'Job decisions' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
   await expect(mobileMenu).toBeFocused();
   await mobileMenu.press('Space');
-  await expect(page.getByRole('button', { name: 'Close navigation menu' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(mobileMenu).toHaveAttribute('aria-expanded', 'true');
   await page.keyboard.press('Escape');
   await expect(mobileMenu).toHaveAttribute('aria-expanded', 'false');
   await page.setViewportSize({ width: 1280, height: 900 });
-
-  const localAiSetup = page.getByRole('dialog', { name: 'Set up private, on-device AI' });
-  if (await localAiSetup.isVisible()) await localAiSetup.getByRole('button', { name: 'Not now' }).click();
 
   const jobResponse = await page.request.post(new URL('/api/jobs', origin).toString(), {
     headers: { origin },
@@ -281,15 +286,16 @@ try {
   await expect(editPdfButton).toHaveAttribute('aria-pressed', 'false');
 
   const responsiveRoutes = [...routes, ...dynamicRoutes];
-  for (const responsiveViewport of [
+  const responsiveViewports = [
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
     { width: 320, height: 720 }
-  ]) {
+  ];
+  for (const responsiveViewport of responsiveViewports) {
     await page.setViewportSize(responsiveViewport);
     for (const route of responsiveRoutes) {
       const response = await page.goto(new URL(route, origin).toString());
-      expect(response?.status() ?? 0, route + ' at ' + viewport.width + 'px').toBe(200);
+      expect(response?.status() ?? 0, route + ' at ' + responsiveViewport.width + 'px').toBe(200);
       const dimensions = await page.evaluate(() => {
         const viewport = document.documentElement.clientWidth;
         const elements = [...document.querySelectorAll('body *')]
@@ -329,13 +335,13 @@ try {
       });
       expect(
         dimensions.document,
-        route + ' horizontal overflow at ' + viewport.width + 'px; layout=' + JSON.stringify({ navigation: dimensions.navigation, offenders: dimensions.elements })
+        route + ' horizontal overflow at ' + responsiveViewport.width + 'px; layout=' + JSON.stringify({ navigation: dimensions.navigation, offenders: dimensions.elements })
       ).toBeLessThanOrEqual(dimensions.viewport + 1);
     }
   }
 
   expect(rendererErrors, 'uncaught renderer errors during packaged route and interaction smoke').toEqual([]);
-  process.stdout.write('Packaged Electron smoke test passed: account setup, all 31 route pages, the PDF.js preview/edit toggle, and 87 responsive route/viewport combinations.\n');
+  process.stdout.write('Packaged Electron smoke test passed: account setup, ' + (routes.length + dynamicRoutes.length) + ' route pages, the PDF.js preview/edit toggle, and ' + (responsiveRoutes.length * responsiveViewports.length) + ' responsive route/viewport combinations.\n');
 } catch (error) {
   failed = true;
   throw error;

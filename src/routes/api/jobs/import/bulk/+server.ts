@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { json } from '@sveltejs/kit';
 import { parseFragment } from 'parse5';
 import { z } from 'zod';
@@ -7,7 +8,9 @@ import { detectEmployerBoardFromUrl } from '#lib/server/source-discovery.js';
 import type { RequestHandler } from './$types.js';
 
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+const MAX_IMPORT_REQUEST_BYTES = MAX_IMPORT_BYTES * 6 + 64 * 1024;
 const MAX_IMPORT_ROWS = 500;
+const MAX_IMPORT_COLUMNS = 64;
 const inputSchema = z.object({
   format: z.enum(['csv', 'bookmarks']),
   content: z.string().min(1).max(MAX_IMPORT_BYTES + 1)
@@ -34,7 +37,20 @@ function parseCsv(content: string): string[][] {
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let closedQuote = false;
   const input = content.replace(/^\uFEFF/, '');
+  const pushField = () => {
+    if (row.length >= MAX_IMPORT_COLUMNS) throw new Error('A CSV import can contain at most 64 columns.');
+    row.push(field);
+  };
+  const finishRow = () => {
+    pushField();
+    field = '';
+    if (row.some((value) => value.trim())) rows.push(row);
+    row = [];
+    closedQuote = false;
+  };
+
   for (let index = 0; index < input.length; index++) {
     const char = input[index];
     if (char === undefined) continue;
@@ -44,27 +60,38 @@ function parseCsv(content: string): string[][] {
         index++;
       } else if (char === '"') {
         quoted = false;
+        closedQuote = true;
       } else {
         field += char;
       }
-    } else if (char === '"' && field.length === 0) {
+    } else if (closedQuote) {
+      if (char === ',') {
+        pushField();
+        field = '';
+        closedQuote = false;
+      } else if (char === '\n' || char === '\r') {
+        if (char === '\r' && input[index + 1] === '\n') index++;
+        finishRow();
+        if (rows.length > MAX_IMPORT_ROWS + 1) break;
+      } else if (char !== ' ' && char !== '\t') {
+        throw new Error('CSV contains unexpected characters after a closing quote.');
+      }
+    } else if (char === '"') {
+      if (field.length > 0) throw new Error('CSV contains a quote inside an unquoted field.');
       quoted = true;
     } else if (char === ',') {
-      row.push(field);
+      pushField();
       field = '';
     } else if (char === '\n' || char === '\r') {
       if (char === '\r' && input[index + 1] === '\n') index++;
-      row.push(field);
-      field = '';
-      if (row.some((value) => value.trim())) rows.push(row);
-      row = [];
+      finishRow();
       if (rows.length > MAX_IMPORT_ROWS + 1) break;
     } else {
       field += char;
     }
   }
   if (quoted) throw new Error('CSV contains an unterminated quoted field.');
-  row.push(field);
+  pushField();
   if (row.some((value) => value.trim())) rows.push(row);
   return rows;
 }
@@ -139,10 +166,31 @@ function saveDiscoveredBoard(job: ImportJob): void {
 
 export const POST: RequestHandler = async ({ locals, request }) => {
   if (!locals.ownerId) return json({ error: 'Authentication required.' }, { status: 401 });
-  const declaredLength = Number(request.headers.get('content-length') ?? 0);
-  if (declaredLength > MAX_IMPORT_BYTES) return json({ error: 'Import file exceeds the 2 MiB limit.' }, { status: 413 });
+  const declaredLength = request.headers.get('content-length');
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > MAX_IMPORT_REQUEST_BYTES) {
+    return json({ error: 'Import request is too large. Import files must be 2 MiB or smaller.' }, { status: 413 });
+  }
+  const reader = request.body?.getReader();
+  if (!reader) return json({ error: 'Invalid request body.' }, { status: 400 });
+  const chunks: Uint8Array[] = [];
+  let requestBytes = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      requestBytes += chunk.value.byteLength;
+      if (requestBytes > MAX_IMPORT_REQUEST_BYTES) {
+        await reader.cancel();
+        return json({ error: 'Import request is too large. Import files must be 2 MiB or smaller.' }, { status: 413 });
+      }
+      chunks.push(chunk.value);
+    }
+  } catch {
+    return json({ error: 'Could not read the import request.' }, { status: 400 });
+  }
   let body: unknown;
-  try { body = await request.json(); } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
+  try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown; }
+  catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
   const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Provide a CSV or browser bookmarks export.' }, { status: 400 });
   if (Buffer.byteLength(parsed.data.content, 'utf8') > MAX_IMPORT_BYTES) {

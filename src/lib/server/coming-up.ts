@@ -19,6 +19,7 @@ import { parseOfferEvaluation } from './offer-evaluation.js';
 
 type ComingUpItemKind =
   | 'application_follow_up'
+  | 'networking_follow_up'
   | 'interview'
   | 'offer_deadline'
   | 'progress_goal'
@@ -441,6 +442,30 @@ export function getComingUpSnapshot(ownerId: number, nowMs = Date.now()): Coming
       completed: false,
       editable: false,
       source: goal.period.charAt(0).toUpperCase() + goal.period.slice(1) + ' goal',
+      applicationId: null,
+      occupationCode: null,
+      careerTaskId: null
+    });
+  }
+
+  const networkingFollowUps = client.prepare(`SELECT id, full_name AS fullName, company, next_follow_up_at AS nextFollowUpAt
+    FROM networking_contacts
+    WHERE owner_id = ? AND status != 'inactive' AND next_follow_up_at IS NOT NULL
+    ORDER BY next_follow_up_at ASC LIMIT 500`)
+    .all(ownerId) as Array<{ id: string; fullName: string; company: string; nextFollowUpAt: string }>;
+  for (const contact of networkingFollowUps) {
+    if (!Number.isFinite(Date.parse(contact.nextFollowUpAt))) continue;
+    items.push({
+      id: 'networking-follow-up-' + contact.id,
+      kind: 'networking_follow_up',
+      title: 'Follow up with ' + contact.fullName,
+      description: contact.company ? 'Professional networking follow-up with ' + contact.company + '.' : 'Professional networking follow-up.',
+      startsAt: new Date(contact.nextFollowUpAt).toISOString(),
+      endsAt: null,
+      href: '/networking',
+      completed: false,
+      editable: false,
+      source: 'Networking',
       applicationId: null,
       occupationCode: null,
       careerTaskId: null

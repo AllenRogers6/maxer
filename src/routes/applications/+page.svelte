@@ -1,4 +1,5 @@
 <script lang="ts">
+  // oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { onMount } from 'svelte';
   import { invalidateAll } from '$app/navigation';
@@ -8,6 +9,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import BulkApplicationActions from '#lib/components/ui/BulkApplicationActions.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+
   import { showToast } from '#lib/ui/toasts.js';
   import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
   export let data: PageData;
@@ -880,7 +882,7 @@
     questionDrafts = {
       ...questionDrafts,
       [applicationId]: {
-        ...(questionDrafts[applicationId] ?? {}),
+        ...questionDrafts[applicationId],
         [questionId]: { ...current, reviewed }
       }
     };
@@ -1328,7 +1330,7 @@
             <DisclosureSection id={'applications-documents-' + application.id} title="More options" summary="Choose the resume and cover letter for this role" tier="more">
 <section class="application-preparation" id={'application-materials-' + application.id} aria-label="Selected application documents">
               {#if materialInputs[application.id]}
-                {@const materialInput = materialInputs[application.id]}
+                {@const materialInput = materialInputs[application.id] ?? { resumeChoice: '', coverLetterId: '', attachmentIds: [] }}
               <div class="preparation-heading">
                 <h4>Documents and attachments</h4>
                 <span>{application.preparation.selectedDocuments.attachments.length} attachment(s)</span>
@@ -1373,10 +1375,10 @@
               {:else}
                 <p class="fine-print">No resume selected. Auto Apply will only request one when the employer form requires it.</p>
               {/if}
-            </section>
               {:else}
                 <p class="fine-print">Document selections are unavailable for this application. Reload the page before changing its materials.</p>
               {/if}
+            </section>
 </DisclosureSection>
             <DisclosureSection id={'applications-review-' + application.id} title="Advanced review" summary="Inspect readiness, profile values, and unresolved items" tier="advanced" description="Review every value and document before opening or preparing an employer application. Maxer never invents eligibility or screening answers.">
 <section class="application-preparation" aria-label="Application review">
@@ -1388,6 +1390,13 @@
 
 
               <section class="application-preparation" aria-label="Auto Apply readiness">
+                <div class="preparation-heading">
+                  <h5>Platform capability</h5>
+                  <Badge tone={application.browserSupport.level === 'supported' ? 'success' : application.browserSupport.level === 'limited' ? 'warning' : application.browserSupport.level === 'manual' ? 'neutral' : 'danger'}>
+                    {application.browserSupport.label}
+                  </Badge>
+                </div>
+                <p class="fine-print">{application.browserSupport.description}</p>
                 <h5>{application.browserAssistanceSupported ? 'Assisted browser readiness' : 'Manual application mode'}</h5>
                 {#if application.browserAssistanceSupported}
                   <p class="fine-print">Employer application destination detected for {application.applicationPlatform}. This identifies the destination; employer-specific permission still controls which actions Maxer may take.</p>

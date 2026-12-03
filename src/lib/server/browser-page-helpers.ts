@@ -1,3 +1,5 @@
+// oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import type { Page } from 'playwright';
 
 interface BrowserPageFieldMetadata {
@@ -23,7 +25,8 @@ declare global {
 }
 
 function installPageHelpers(): void {
-  if (typeof window.__name !== 'function') {
+  // oxlint-disable-next-line eslint/no-underscore-dangle -- required external runtime or provider field name.
+if (typeof window.__name !== 'function') {
     Object.defineProperty(window, '__name', {
       // esbuild can emit calls to its `__name` helper inside this serialized function.
       // Object(target) is an identity operation for functions and avoids referencing
@@ -34,6 +37,7 @@ function installPageHelpers(): void {
       writable: true
     });
   }
+  // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
   if (window.__maxerBrowserPageHelpers) return;
   let mutationVersion = 0;
   const documentToken = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
@@ -93,8 +97,8 @@ function installPageHelpers(): void {
   const cleanLabel = (value: string) => value.replace(/\s*\*+\s*/g, ' ').replace(/\s+/g, ' ').trim();
   const uniqueLabels = (values: string[]) => [...new Map(values.map((value) => cleanLabel(value))
     .filter(Boolean).map((labelValue) => [labelValue.toLocaleLowerCase(), labelValue])).values()];
-  const extractFieldMetadataUncached = (controlElement: Element): BrowserPageFieldMetadata => {
-    const control = controlElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+  const extractFieldMetadataUncached = (candidateElement: Element): BrowserPageFieldMetadata => {
+    const control = candidateElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
     const tagName = control.tagName.toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) return { label: '', groupLabel: '', required: false };
     const type = control instanceof HTMLInputElement ? control.type.toLowerCase() : tagName;
@@ -126,7 +130,7 @@ function installPageHelpers(): void {
         .map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
     const name = control.getAttribute('name') ?? '';
     const visibleControls = Array.from(container?.querySelectorAll('input:not([type="hidden"]), textarea, select') ?? [])
-      .filter((controlElement) => isVisible(controlElement));
+      .filter((visibleControl) => isVisible(visibleControl));
     const isChoice = type === 'radio' || type === 'checkbox';
     const choiceGroup = isChoice && visibleControls.length > 1 && visibleControls.every((item) => {
       const candidate = item as HTMLInputElement;

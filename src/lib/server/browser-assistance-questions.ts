@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { createHash } from 'node:crypto';
 import { getApplicationAdapterFieldSelector } from '../application-adapters.js';
 import type { BrowserPage, BrowserProvider } from './browser-driver.js';
@@ -660,8 +661,8 @@ export function shouldPersistConfirmedCountryOptionValue(existing: string, selec
 
 export function applicationCountryOptionMatches(answer: string, optionLabel: string, optionValue: string): boolean {
   const target = applicationCountryOptionVariants(answer);
-  const options = [...applicationCountryOptionVariants(optionLabel), ...applicationCountryOptionVariants(optionValue)];
-  return target.some((candidate) => options.includes(candidate));
+  const options = new Set([...applicationCountryOptionVariants(optionLabel), ...applicationCountryOptionVariants(optionValue)]);
+  return target.some((candidate) => options.has(candidate));
 }
 
 export function applicationPhoneCountryOptionMatches(answer: string, optionLabel: string, optionValue: string): boolean {

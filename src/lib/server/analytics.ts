@@ -68,10 +68,25 @@ interface RecommendationEngagement {
   clickThroughRate: number | null;
   sections: RecommendationSectionEngagement[];
 }
+export interface ApplicationOutcomeAnalytics {
+  submitted: number;
+  responses: number;
+  interviews: number;
+  offers: number;
+  rejections: number;
+  withdrawals: number;
+  responseRate: number | null;
+  interviewRate: number | null;
+  offerRate: number | null;
+  medianDaysToResponse: number | null;
+  medianDaysToInterview: number | null;
+}
+
 export interface AnalyticsSnapshot {
   generatedAt:string;
   periodDays:number;
   metrics:{totalJobs:number;jobsAdded30:number;applicationsTotal:number;applicationsCreated30:number;applied30:number;appliedAllTime:number;savedJobs:number;saved30:number;totalSearches:number;views30:number;applyOpens30:number};
+  applicationOutcomes: ApplicationOutcomeAnalytics;
   daily:AnalyticsDay[];
   topSearches:AnalyticsCount[];
   topSearchCategories:AnalyticsCount[];
@@ -87,6 +102,83 @@ export interface AnalyticsSnapshot {
 
 function indexAnalyticsCounts(rows: readonly { date: string; count: number }[]): Map<string, number> {
   return new Map(rows.map((row) => [row.date, Number(row.count)]));
+}
+
+function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = values.toSorted((left, right) => left - right);
+  const middle = Math.floor(sorted.length / 2);
+  const value = sorted.length % 2
+    ? (sorted[middle] ?? 0)
+    : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+  return Number(value.toFixed(1));
+}
+
+function elapsedDays(start: string | null, end: string | null): number | null {
+  if (!start || !end) return null;
+  const difference = Date.parse(end) - Date.parse(start);
+  return Number.isFinite(difference) && difference >= 0 ? difference / DAY : null;
+}
+
+function outcomeRate(numerator: number, denominator: number): number | null {
+  return denominator ? Number((numerator / denominator).toFixed(3)) : null;
+}
+
+function applicationOutcomeAnalytics(): ApplicationOutcomeAnalytics {
+  const rows = getDatabase().sqlite.prepare(
+    'SELECT a.status,a.applied_at AS appliedAt,' +
+    'MIN(CASE WHEN e.to_status IN (\'assessment\',\'interview_requested\',\'interview_scheduled\',\'offer\',\'rejected\') THEN e.occurred_at END) AS firstResponseAt,' +
+    'MIN(CASE WHEN e.to_status IN (\'interview_requested\',\'interview_scheduled\') THEN e.occurred_at END) AS firstInterviewAt,' +
+    'MAX(CASE WHEN e.to_status IN (\'applied\',\'assessment\',\'interview_requested\',\'interview_scheduled\',\'offer\') THEN 1 ELSE 0 END) AS submittedHistory,' +
+    'MAX(CASE WHEN e.to_status IN (\'assessment\',\'interview_requested\',\'interview_scheduled\',\'offer\',\'rejected\') THEN 1 ELSE 0 END) AS responseHistory,' +
+    'MAX(CASE WHEN e.to_status IN (\'interview_requested\',\'interview_scheduled\') THEN 1 ELSE 0 END) AS interviewHistory,' +
+    'MAX(CASE WHEN e.to_status=\'offer\' THEN 1 ELSE 0 END) AS offerHistory,' +
+    'MAX(CASE WHEN e.to_status=\'rejected\' THEN 1 ELSE 0 END) AS rejectionHistory,' +
+    'MAX(CASE WHEN e.to_status=\'withdrawn\' THEN 1 ELSE 0 END) AS withdrawalHistory ' +
+    'FROM applications a LEFT JOIN application_status_events e ON e.application_id=a.id GROUP BY a.id'
+  ).all() as Array<{
+    status: string;
+    appliedAt: string | null;
+    firstResponseAt: string | null;
+    firstInterviewAt: string | null;
+    submittedHistory: number;
+    responseHistory: number;
+    interviewHistory: number;
+    offerHistory: number;
+    rejectionHistory: number;
+    withdrawalHistory: number;
+  }>;
+
+  const submittedStatuses = new Set(['applied','assessment','interview_requested','interview_scheduled','offer']);
+  const responseStatuses = new Set(['assessment','interview_requested','interview_scheduled','offer','rejected']);
+  const interviewStatuses = new Set(['interview_requested','interview_scheduled']);
+  const submittedRows = rows.filter((row) => Boolean(row.appliedAt) || Number(row.submittedHistory) === 1 || submittedStatuses.has(row.status));
+  const responses = submittedRows.filter((row) => Number(row.responseHistory) === 1 || responseStatuses.has(row.status));
+  const interviews = submittedRows.filter((row) => Number(row.interviewHistory) === 1 || interviewStatuses.has(row.status));
+  const offers = submittedRows.filter((row) => Number(row.offerHistory) === 1 || row.status === 'offer');
+  const rejections = submittedRows.filter((row) => Number(row.rejectionHistory) === 1 || row.status === 'rejected');
+  const withdrawals = submittedRows.filter((row) => Number(row.withdrawalHistory) === 1 || row.status === 'withdrawn');
+  const responseDays = submittedRows.flatMap((row) => {
+    const days = elapsedDays(row.appliedAt, row.firstResponseAt);
+    return days === null ? [] : [days];
+  });
+  const interviewDays = submittedRows.flatMap((row) => {
+    const days = elapsedDays(row.appliedAt, row.firstInterviewAt);
+    return days === null ? [] : [days];
+  });
+  return {
+    submitted: submittedRows.length,
+    responses: responses.length,
+    interviews: interviews.length,
+    offers: offers.length,
+    rejections: rejections.length,
+    withdrawals: withdrawals.length,
+    responseRate: outcomeRate(responses.length, submittedRows.length),
+    interviewRate: outcomeRate(interviews.length, submittedRows.length),
+    offerRate: outcomeRate(offers.length, submittedRows.length),
+    medianDaysToResponse: median(responseDays),
+    medianDaysToInterview: median(interviewDays)
+  };
 }
 
 export function getAnalyticsSnapshot():AnalyticsSnapshot {
@@ -324,6 +416,7 @@ export function getAnalyticsSnapshot():AnalyticsSnapshot {
 
   return {
     generatedAt:new Date(now).toISOString(),periodDays:30,metrics,daily,
+    applicationOutcomes:applicationOutcomeAnalytics(),
     topSearches:topSearches.map(row=>({label:row.label,count:Number(row.count)})),
     topSearchCategories,activeCategories,nicheJobs,risingCategories,newEmployers,skillSignals,
     matchingCalibration,recommendationEngagement,

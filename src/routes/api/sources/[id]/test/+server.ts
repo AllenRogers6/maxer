@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getDatabase } from '#lib/server/db/index.js';
+import { pruneSourceHealthEvents } from '#lib/server/jobs.js';
 import { collectPublicPageJobs } from '#lib/server/public-pages.js';
 import { SourcePermissionError, assertSourceCapabilities } from '#lib/server/source-access.js';
 import type { RequestHandler } from './$types.js';
@@ -32,6 +33,7 @@ export const POST: RequestHandler = async ({ locals, params }) => {
       (source_configuration_id, search_run_id, status, started_at, completed_at, duration_ms, jobs_returned)
       VALUES (?, NULL, 'success', ?, ?, ?, ?)`)
       .run(source.id, checkedAt, new Date().toISOString(), Math.max(0, Date.now() - started), result.jobs.length);
+    pruneSourceHealthEvents();
     return json({
       ok: true,
       count: result.jobs.length,
@@ -59,6 +61,7 @@ export const POST: RequestHandler = async ({ locals, params }) => {
       VALUES (?, NULL, 'failure', ?, ?, ?, 0, ?, ?)`)
       .run(source.id, checkedAt, new Date().toISOString(), Math.max(0, Date.now() - started),
         error instanceof SourcePermissionError ? error.code : 'PUBLIC_PAGE_TEST_FAILED', message);
+    pruneSourceHealthEvents();
     return json({ error: message }, { status: error instanceof SourcePermissionError ? 403 : 422 });
   }
 };

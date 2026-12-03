@@ -15,7 +15,10 @@ export const GET: RequestHandler = ({ locals, url }) => {
   const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit') ?? 200) || 200));
   return json({
     events: listDiagnosticEvents({ after, limit, ...(level ? { level: level as DiagnosticLevel } : {}), ...(scope ? { scope } : {}) }),
-    summary: getDiagnosticSummary()
+    summary: getDiagnosticSummary({
+      ...(level ? { level: level as DiagnosticLevel } : {}),
+      ...(scope ? { scope } : {})
+    })
   }, { headers: { 'cache-control': 'no-store' } });
 };
 

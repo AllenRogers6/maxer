@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { z } from 'zod';
 import { getCareerDetail } from './career-discovery.js';
 import { getLocalAiProviderCredentials, getLocalAiSettings, localAiProviderInfo, completeLocalAi, searchLocalSearxng } from './local-ai.js';

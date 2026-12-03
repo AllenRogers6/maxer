@@ -1,3 +1,5 @@
+// oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { app, BrowserWindow, shell, Tray, Menu, Notification, nativeImage, nativeTheme, ipcMain, safeStorage, autoUpdater } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -12,7 +14,8 @@ import { stopChildProcesses, waitForHttpServer } from './child-process-lifecycle
 import { normalizeDesktopTheme, recolorTrayPng } from './theme.mjs';
 import { isLocalMaxerUrl, runMaxerCli } from '../scripts/maxer-cli-core.mjs';
 
-const APP_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
+const APP_SHELL_ROOT = app.isPackaged ? app.getAppPath() : resolve(import.meta.dirname, '..');
+const APP_RUNTIME_ROOT = app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked') : APP_SHELL_ROOT;
 const linuxKeyringBackend = getLinuxKeyringBackend();
 if (linuxKeyringBackend) app.commandLine.appendSwitch('password-store', linuxKeyringBackend);
 const DEV_URL = process.env.MAXER_DEV_SERVER_URL;
@@ -169,6 +172,20 @@ function databaseMaintenanceRequest() {
   return { command, target: resolve(target) };
 }
 
+function workspaceTransferRequest() {
+  const flags = ['--workspace-export', '--workspace-import'];
+  const indexes = flags.map((flag) => process.argv.findIndex((value) => value === flag)).filter((index) => index >= 0);
+  if (indexes.length === 0) return null;
+  if (indexes.length !== 1) throw new Error('Choose either --workspace-export or --workspace-import, not both.');
+  const index = indexes[0];
+  const flag = process.argv[index];
+  const target = process.argv[index + 1];
+  if (!target || target.startsWith('--') || process.argv[index + 2]) {
+    throw new Error('Usage: Maxer --workspace-export /path/to/new-transfer-folder OR Maxer --workspace-import /path/to/transfer-folder');
+  }
+  return { kind: 'workspace-transfer', command: flag === '--workspace-export' ? 'export' : 'import', target: resolve(target) };
+}
+
 function getDatabaseNodePath(message) {
   const nodePath = app.isPackaged
     ? join(process.resourcesPath, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')
@@ -180,7 +197,7 @@ function getDatabaseNodePath(message) {
 function runDatabaseNodeScript(nodePath, scriptArgs, key, failureMessage) {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(nodePath, scriptArgs, {
-      cwd: APP_ROOT,
+      cwd: APP_RUNTIME_ROOT,
       env: {
         ...process.env,
         MAXER_DATA_DIR: getDataDirectory(),
@@ -224,10 +241,50 @@ async function runDatabaseMaintenance(request) {
   }
   delete process.env.MAXER_DATABASE_KEY;
   const nodePath = getDatabaseNodePath('Set MAXER_NODE_PATH to a Node.js 26.13+ executable for database maintenance.');
-  const script = join(APP_ROOT, 'scripts', request.command + '.mjs');
+  const script = join(APP_RUNTIME_ROOT, 'scripts', request.command + '.mjs');
   const scriptArgs = [script, request.target, ...(request.replace ? ['--replace'] : [])];
   await runDatabaseNodeScript(nodePath, scriptArgs, key,
     (status) => 'Database ' + request.command + ' failed (' + status + ').');
+}
+
+function writeDatabaseEncryptionMode(enabled) {
+  const path = join(getDataDirectory(), 'database-encryption.json');
+  const temporary = path + '.' + randomUUID() + '.tmp';
+  const descriptor = openSync(temporary, 'wx', 0o600);
+  try {
+    writeFileSync(descriptor, JSON.stringify({ enabled, updatedAt: new Date().toISOString() }) + '\n', 'utf8');
+    fsyncSync(descriptor);
+  } finally {
+    closeSync(descriptor);
+  }
+  try {
+    renameSync(temporary, path);
+  } catch (error) {
+    if (!existsSync(path)) throw error;
+    unlinkSync(path);
+    renameSync(temporary, path);
+  }
+  try { chmodSync(path, 0o600); } catch {}
+}
+
+async function runWorkspaceTransfer(request) {
+  if (DEV_URL) throw new Error('Portable workspace migration requires the desktop-managed local runtime. Stop the external development server and run Maxer desktop:dev or use the packaged app.');
+  let key;
+  if (request.command === 'export') {
+    let encryptionDisabled = false;
+    try { encryptionDisabled = JSON.parse(readFileSync(join(getDataDirectory(), 'database-encryption.json'), 'utf8')).enabled === false; } catch {}
+    key = encryptionDisabled ? null : process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey();
+  } else {
+    key = process.env.MAXER_DATABASE_KEY?.trim() || await loadDatabaseEncryptionKey({ force: true });
+    if (!key) throw new Error('A new destination database key could not be created. Configure OS-backed encryption before importing.');
+  }
+  delete process.env.MAXER_DATABASE_KEY;
+  await stopServerAndWorker();
+  const nodePath = getDatabaseNodePath('Set MAXER_NODE_PATH to a Node.js 26.13+ executable for workspace migration.');
+  const script = join(APP_RUNTIME_ROOT, 'scripts', 'workspace-transfer.mjs');
+  await runDatabaseNodeScript(nodePath, [script, request.command, request.target], key,
+    (status) => 'Workspace ' + request.command + ' failed (' + status + ').');
+  if (request.command === 'import') writeDatabaseEncryptionMode(true);
 }
 
 function reservePort(preferred = 4173) {
@@ -305,7 +362,7 @@ async function startServer() {
     ? ['scripts/desktop.mjs']
     : [
         '--env-file-if-exists=.env',
-        resolve(APP_ROOT, 'node_modules', 'vite', 'bin', 'vite.js'),
+        resolve(APP_RUNTIME_ROOT, 'node_modules', 'vite', 'bin', 'vite.js'),
         'dev',
         '--host', '127.0.0.1',
         '--port', String(port),
@@ -313,7 +370,7 @@ async function startServer() {
       ];
 
   serverProcess = spawn(nodePath, serverArgs, {
-    cwd: APP_ROOT,
+    cwd: APP_RUNTIME_ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true
@@ -331,10 +388,10 @@ async function startServer() {
   if (!app.isPackaged) {
     workerProcess = spawn(nodePath, [
       '--env-file-if-exists=.env',
-      resolve(APP_ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
-      resolve(APP_ROOT, 'src', 'lib', 'server', 'worker.ts')
+      resolve(APP_RUNTIME_ROOT, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+      resolve(APP_RUNTIME_ROOT, 'src', 'lib', 'server', 'worker.ts')
     ], {
-      cwd: APP_ROOT,
+      cwd: APP_RUNTIME_ROOT,
       env,
       stdio: 'inherit',
       windowsHide: true
@@ -389,7 +446,7 @@ function createWindow(origin, route = '/') {
     autoHideMenuBar: true,
     backgroundColor: desktopTheme.background,
     webPreferences: {
-      preload: join(APP_ROOT, 'desktop', 'preload.cjs'),
+      preload: join(APP_SHELL_ROOT, 'desktop', 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -453,9 +510,9 @@ function refreshTray() {
 }
 
 function createTrayImage() {
-  const fallback = () => nativeImage.createFromPath(join(APP_ROOT, 'desktop', 'maxer-tray.png'));
+  const fallback = () => nativeImage.createFromPath(join(APP_SHELL_ROOT, 'desktop', 'maxer-tray.png'));
   try {
-    const template = readFileSync(join(APP_ROOT, 'desktop', 'maxer-tray.png'));
+    const template = readFileSync(join(APP_SHELL_ROOT, 'desktop', 'maxer-tray.png'));
     const themed = nativeImage.createFromBuffer(recolorTrayPng(template, desktopTheme.accent));
     return themed.isEmpty() ? fallback() : themed;
   } catch {
@@ -522,7 +579,7 @@ ipcMain.handle('maxer:configure-database-encryption', async (event, enabled) => 
   }
   const nodePath = getDatabaseNodePath('A supported Node.js runtime is required to change database encryption.');
   await stopServerAndWorker();
-  const script = join(APP_ROOT, 'scripts', 'set-database-encryption.mjs');
+  const script = join(APP_RUNTIME_ROOT, 'scripts', 'set-database-encryption.mjs');
   await runDatabaseNodeScript(nodePath, [script, enabled ? 'enable' : 'disable'], databaseKey,
     (status) => 'Database encryption change failed (' + status + '). The previous database state was retained.');
   app.relaunch();
@@ -543,9 +600,20 @@ function stopServerAndWorker() {
 const cliFlagIndex = process.argv.indexOf('--maxer-cli');
 const cliMode = cliFlagIndex >= 0;
 const cliArgs = cliMode ? process.argv.slice(cliFlagIndex + 1) : [];
-const maintenanceRequest = databaseMaintenanceRequest();
-const gotLock = maintenanceRequest || cliMode ? true : app.requestSingleInstanceLock();
+const databaseRequest = databaseMaintenanceRequest();
+const workspaceRequest = workspaceTransferRequest();
+if (databaseRequest && workspaceRequest) {
+  throw new Error('Choose one database or workspace maintenance command at a time.');
+}
+const maintenanceRequest = databaseRequest ?? workspaceRequest;
+if (maintenanceRequest && cliMode) {
+  throw new Error('Database and workspace maintenance commands must run outside CLI mode.');
+}
+const gotLock = cliMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
+  if (maintenanceRequest) {
+    process.stderr.write('Close the running Maxer window before starting a database or workspace transfer.\n');
+  }
   app.quit();
 } else {
   if (!cliMode) {
@@ -561,11 +629,12 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     app.setAppUserModelId('com.maxer.desktop');
     desktopTheme = normalizeDesktopTheme({
-      background: nativeTheme.shouldUseDarkColors ? '#10191D' : '#F4F7F8'
+      background: nativeTheme.shouldUseDarkColors ? '#13191E' : '#F3F6F4'
     }, desktopTheme);
     try {
       if (maintenanceRequest) {
-        await runDatabaseMaintenance(maintenanceRequest);
+        if (maintenanceRequest.kind === 'workspace-transfer') await runWorkspaceTransfer(maintenanceRequest);
+        else await runDatabaseMaintenance(maintenanceRequest);
         app.quit();
         return;
       }
@@ -597,7 +666,7 @@ if (!gotLock) {
           (DEV_URL || `http://127.0.0.1:${app.isPackaged ? 4173 : 5173}`));
         const restoreBlocked = desktopCliCommand === 'backup' && action === 'restore' && Boolean(runtimeActiveOrigin);
         const exitCode = await runMaxerCli(cliArgs, {
-          appRoot: APP_ROOT,
+          appRoot: APP_RUNTIME_ROOT,
           dataDirectory: getDataDirectory(),
           electronExecutable: process.platform === 'linux' && process.env.APPIMAGE ? process.env.APPIMAGE : process.execPath,
           nodeExecutable: process.env.MAXER_NODE_PATH,
@@ -623,7 +692,7 @@ if (!gotLock) {
             delete process.env.MAXER_DATABASE_KEY;
             const nodePath = getDatabaseNodePath('A supported Node.js runtime is required to change database encryption.');
             await stopServerAndWorker();
-            const script = join(APP_ROOT, 'scripts', 'set-database-encryption.mjs');
+            const script = join(APP_RUNTIME_ROOT, 'scripts', 'set-database-encryption.mjs');
             await runDatabaseNodeScript(nodePath, [script, enabled ? 'enable' : 'disable'], key,
               (status) => 'Database encryption change failed (' + status + ').');
           },
@@ -656,6 +725,7 @@ if (!gotLock) {
       await stopServerAndWorker();
       if (!quitting) app.exit(1);
     }
+    return undefined;
   });
 }
 

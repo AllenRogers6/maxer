@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { getApplicationAdapterSubmissionSpec } from '../application-adapters.js';
 import type { BrowserFinalApplicationReview } from './browser-assistance-review.js';
 import type { BrowserSubmissionPayloadGateResult } from './browser-driver.js';

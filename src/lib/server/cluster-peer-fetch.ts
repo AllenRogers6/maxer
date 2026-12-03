@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { lookup as lookupCallback } from 'node:dns';
 import { lookup as lookupAll } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';

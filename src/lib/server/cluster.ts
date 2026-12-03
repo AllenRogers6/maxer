@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { fetchClusterPeer, readClusterPeerResponseText } from './cluster-peer-fetch.js';
@@ -141,7 +142,7 @@ function localSourceAdvertisements(): ClusterSourceAdvertisement[] {
     FROM source_configurations source
     WHERE source.enabled = 1
       AND (
-        source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble')
+        source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas')
         OR EXISTS (
           SELECT 1 FROM source_access_policies policy
           WHERE policy.source_configuration_id = source.id

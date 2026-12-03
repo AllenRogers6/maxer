@@ -69,6 +69,7 @@ export class SourcePermissionError extends Error {
 
 type SourceRow = SourceAccessMetadata & {
   id: string;
+  sourceConfigurationId: string;
   kind: SourceKind;
   displayName: string;
   identifier: string;
@@ -108,11 +109,13 @@ export function resetSourceAccessDefaults(): void {
   const upsert = client.prepare(
     'INSERT INTO source_access_defaults (capability, allowed, updated_at) VALUES (?, ?, ?) ON CONFLICT(capability) DO UPDATE SET allowed = excluded.allowed, updated_at = excluded.updated_at'
   );
-  client.transaction(() => {
+  const reset = () => {
     for (const capability of SOURCE_JOB_CAPABILITIES) {
       upsert.run(capability, DEFAULT_SOURCE_ACCESS_DEFAULTS[capability] ? 1 : 0, time);
     }
-  })();
+  };
+  if (client.inTransaction) reset();
+  else client.transaction(reset)();
 }
 
 export function saveSourceAccessDefaults(defaults: SourceAccessDefaults): SourceAccessDefaults {
@@ -134,12 +137,12 @@ export function saveSourceAccessDefaults(defaults: SourceAccessDefaults): Source
   return getSourceAccessDefaults();
 }
 
-const TRUSTED_PUBLIC_API_SOURCE_KINDS: readonly SourceKind[] = [
-  'greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor', 'workday', 'smartrecruiters', 'workable', 'personio', 'jobicy', 'remoteok', 'adzuna', 'usajobs', 'careeronestop', 'jooble', 'himalayas'
-];
+const TRUSTED_PUBLIC_API_SOURCE_KINDS: ReadonlySet<SourceKind> = new Set([
+  'greenhouse', 'lever', 'ashby', 'breezy', 'recruitee', 'teamtailor', 'workday', 'smartrecruiters', 'workable', 'personio', 'jobicy', 'remoteok', 'adzuna', 'usajobs', 'careeronestop', 'jooble', 'himalayas', 'remotive'
+]);
 
 export function requiresSourceAccessPolicy(kind: SourceKind): boolean {
-  return !TRUSTED_PUBLIC_API_SOURCE_KINDS.includes(kind);
+  return !TRUSTED_PUBLIC_API_SOURCE_KINDS.has(kind);
 }
 
 export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: SourceKind): string {
@@ -147,7 +150,7 @@ export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: So
   const adapter = getSourceAdapter(kind);
   const source = client.prepare('SELECT kind, identifier FROM source_configurations WHERE id = ?').get(sourceConfigurationId) as { kind: SourceKind; identifier: string } | undefined;
   if (!source) throw new Error('Source configuration was not found.');
-  const tenantUrlKinds = ["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"];
+  const tenantUrlKinds = new Set(["bamboohr","jazzhr","rippling","paylocity","ukg","oracle_recruiting","successfactors","icims","neogov"]);
   const workdayHost = source.kind === 'workday' ? source.identifier.split('/')[0] : undefined;
   if (source.kind === 'workday' && !workdayHost) {
     throw new Error('The Workday source identifier is missing its tenant host.');
@@ -156,7 +159,7 @@ export function ensureSourceAccessPolicy(sourceConfigurationId: string, kind: So
     ? 'api.rippling.com'
     : source.kind === 'jazzhr'
       ? 'app.jazz.co'
-      : source.kind === 'public_page' || tenantUrlKinds.includes(source.kind)
+      : source.kind === 'public_page' || tenantUrlKinds.has(source.kind)
       ? new URL(source.identifier).hostname
       : source.kind === 'workday'
         ? workdayHost
@@ -201,20 +204,12 @@ function readSourceRow(sourceConfigurationId: string): SourceRow | null {
   `).get(sourceConfigurationId) as SourceRow | null;
 }
 
-export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAccessPolicy | null {
-  const client = getDatabase().sqlite;
-  const source = client.prepare('SELECT kind FROM source_configurations WHERE id = ?')
-    .get(sourceConfigurationId) as { kind: SourceKind } | undefined;
-  if (!source) return null;
-  ensureSourceAccessPolicy(sourceConfigurationId, source.kind);
-  const row = readSourceRow(sourceConfigurationId);
-  if (!row) return null;
-  const stored = client.prepare(`
-    SELECT capability, allowed, uses_default AS usesDefault, permission_basis AS permissionBasis, evidence_url AS evidenceUrl
-    FROM source_access_capabilities WHERE policy_id = ?
-  `).all(row.id) as CapabilityRow[];
+function mapSourceAccessPolicy(
+  row: SourceRow,
+  stored: CapabilityRow[],
+  defaults: SourceAccessDefaults
+): SourceAccessPolicy {
   const storedByCapability = new Map(stored.map((item) => [item.capability, item]));
-  const defaults = getSourceAccessDefaults();
   const adapter = getSourceAdapter(row.kind);
   const status: SourceAccessStatus = row.status === 'approved' && row.approvalExpiresAt && Date.parse(row.approvalExpiresAt) <= Date.now()
     ? 'expired'
@@ -222,7 +217,7 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
   const permissionsRestricted = status === 'revoked' || status === 'restricted' || status === 'expired';
   return {
     id: row.id,
-    sourceConfigurationId,
+    sourceConfigurationId: row.sourceConfigurationId,
     sourceKind: row.kind,
     displayName: row.displayName,
     identifier: row.identifier,
@@ -254,6 +249,92 @@ export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAcce
   };
 }
 
+export function getSourceAccessPolicy(sourceConfigurationId: string): SourceAccessPolicy | null {
+  const client = getDatabase().sqlite;
+  const source = client.prepare('SELECT kind FROM source_configurations WHERE id = ?')
+    .get(sourceConfigurationId) as { kind: SourceKind } | undefined;
+  if (!source) return null;
+  ensureSourceAccessPolicy(sourceConfigurationId, source.kind);
+  const row = readSourceRow(sourceConfigurationId);
+  if (!row) return null;
+  const stored = client.prepare(`
+    SELECT capability, allowed, uses_default AS usesDefault, permission_basis AS permissionBasis, evidence_url AS evidenceUrl
+    FROM source_access_capabilities WHERE policy_id = ?
+  `).all(row.id) as CapabilityRow[];
+  return mapSourceAccessPolicy(row, stored, getSourceAccessDefaults());
+}
+
+export function getSourceAccessPolicies(
+  sourceConfigurationIds: string[],
+  defaults: SourceAccessDefaults = getSourceAccessDefaults()
+): Record<string, SourceAccessPolicy | null> {
+  if (!sourceConfigurationIds.length) return {};
+  const uniqueIds = [...new Set(sourceConfigurationIds)];
+  const placeholders = uniqueIds.map(() => '?').join(', ');
+  const client = getDatabase().sqlite;
+  const existing = client.prepare(`
+    SELECT source.id, source.kind, policy.id AS policyId
+    FROM source_configurations source
+    LEFT JOIN source_access_policies policy ON policy.source_configuration_id = source.id
+    WHERE source.id IN (${placeholders})
+  `).all(...uniqueIds) as Array<{ id: string; kind: SourceKind; policyId: string | null }>;
+
+  for (const source of existing) {
+    if (!source.policyId) ensureSourceAccessPolicy(source.id, source.kind);
+  }
+
+  const rows = client.prepare(`
+    SELECT policy.id, source.id AS sourceConfigurationId, source.kind,
+      source.display_name AS displayName, source.identifier,
+      policy.access_type AS accessType, policy.host, policy.status,
+      policy.evidence_url AS evidenceUrl, policy.terms_url AS termsUrl,
+      policy.attribution_text AS attributionText, policy.retention_days AS retentionDays,
+      policy.requests_per_minute AS requestsPerMinute, policy.max_pages AS maxPages,
+      policy.review_notes AS reviewNotes, policy.reviewed_at AS reviewedAt,
+      policy.approval_expires_at AS approvalExpiresAt, policy.robots_checked_at AS robotsCheckedAt,
+      policy.robots_status AS robotsStatus, policy.robots_evidence_hash AS robotsEvidenceHash
+    FROM source_access_policies policy
+    JOIN source_configurations source ON source.id = policy.source_configuration_id
+    WHERE source.id IN (${placeholders})
+  `).all(...uniqueIds) as SourceRow[];
+  if (!rows.length) return Object.fromEntries(uniqueIds.map((id) => [id, null]));
+
+  const ensureCapability = client.prepare(`
+    INSERT OR IGNORE INTO source_access_capabilities (
+      policy_id, capability, allowed, uses_default, created_at, updated_at
+    ) VALUES (?, ?, 0, 1, ?, ?)
+  `);
+  const checkedAt = nowIso();
+  client.transaction(() => {
+    for (const row of rows) {
+      for (const capability of getSourceAdapter(row.kind).capabilities) {
+        ensureCapability.run(row.id, capability, checkedAt, checkedAt);
+      }
+    }
+  })();
+
+  const policyIds = rows.map((row) => row.id);
+  const capabilityPlaceholders = policyIds.map(() => '?').join(', ');
+  const stored = client.prepare(`
+    SELECT policy_id AS policyId, capability, allowed,
+      uses_default AS usesDefault, permission_basis AS permissionBasis, evidence_url AS evidenceUrl
+    FROM source_access_capabilities
+    WHERE policy_id IN (${capabilityPlaceholders})
+  `).all(...policyIds) as Array<CapabilityRow & { policyId: string }>;
+  const capabilitiesByPolicy = new Map<string, CapabilityRow[]>();
+  for (const item of stored) {
+    const capabilities = capabilitiesByPolicy.get(item.policyId) ?? [];
+    capabilities.push(item);
+    capabilitiesByPolicy.set(item.policyId, capabilities);
+  }
+  const bySourceId = new Map(rows.map((row) => [
+    row.sourceConfigurationId,
+    mapSourceAccessPolicy(row, capabilitiesByPolicy.get(row.id) ?? [], defaults)
+  ]));
+  return Object.fromEntries(uniqueIds.map((id) => [id, bySourceId.get(id) ?? null]));
+}
+
+
 export interface PendingSourceAccessPolicyCandidate {
   id: string;
   displayName: string;
@@ -280,10 +361,12 @@ export function listPendingSourceAccessPolicyCandidates(): PendingSourceAccessPo
 }
 
 export function listSourceAccessPolicies(): SourceAccessPolicy[] {
-  const rows = getDatabase().sqlite.prepare("SELECT id, kind FROM source_configurations WHERE kind NOT IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas') ORDER BY display_name")
-    .all() as Array<{ id: string; kind: SourceKind }>;
-  return rows.flatMap((row) => {
-    const policy = getSourceAccessPolicy(row.id);
+  const sourceIds = (getDatabase().sqlite.prepare(
+    "SELECT id FROM source_configurations WHERE kind NOT IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas','remotive') ORDER BY display_name"
+  ).all() as Array<{ id: string }>).map((row) => row.id);
+  const policies = getSourceAccessPolicies(sourceIds);
+  return sourceIds.flatMap((id) => {
+    const policy = policies[id];
     return policy ? [policy] : [];
   });
 }

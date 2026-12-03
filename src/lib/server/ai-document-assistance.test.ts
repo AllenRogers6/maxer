@@ -174,8 +174,20 @@ describe('AI document factual guardrails', () => {
     expect(validateFactPreservingRewrite('Assisted the store manager with opening tasks.', 'Led the store team and managed opening tasks.')).toBe(false);
   });
 
-  it('rejects newly introduced seniority levels', () => {
+  it('rejects newly introduced seniority levels without misclassifying time management', () => {
     expect(validateFactPreservingRewrite('Customer service professional.', 'Senior customer service manager.', 0.18, 'Customer service professional.')).toBe(false);
+    expect(validateFactPreservingRewrite(
+      'Reliable customer service professional.',
+      'Reliable customer service professional with strong time-management skills.',
+      0.18,
+      'Reliable customer service professional. Time Management'
+    )).toBe(true);
+    expect(validateFactPreservingRewrite(
+      'Reliable customer service professional.',
+      'Reliable customer service manager with people-management experience.',
+      0.18,
+      'Reliable customer service professional.'
+    )).toBe(false);
   });
 
   it('allows skill reordering but not skill invention', () => {
@@ -339,6 +351,36 @@ describe('Resume Studio section rewrite guardrails', () => {
     expect(validateResumeBuilderSectionRewrite('summary', original, revised, original, false, [], true)).toBe(true);
   });
 
+  it('allows a concise summary to use a confirmed time-management skill without triggering a seniority rejection', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = [
+      'Motivated and dependable individual with strong communication,',
+      'customer service, and teamwork skills. Quick to learn new tasks,',
+      'adapt to fast-paced environments, and provide friendly, professional',
+      'service. Known for being reliable, organized, and maintaining a',
+      'positive attitude while working independently or as part of a team.',
+      'Seeking an opportunity to contribute to a company while gaining',
+      'valuable professional experience.'
+    ].join('\n');
+    const revised = 'Dependable, customer-focused candidate with strong communication and teamwork skills. Adapts to fast-paced environments, stays organized, and applies time-management skills while providing friendly service.';
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      original,
+      revised,
+      original + '\nTime Management',
+      false,
+      [],
+      true
+    )).toBe(true);
+  });
+
+  it('does not mistake title-case skill phrases for unsupported proper names', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = 'Quick to learn new tasks and provide friendly customer service while maintaining a positive attitude.';
+    const revised = 'Quick Learner with strong Customer Service skills and a positive attitude.';
+    expect(validateResumeBuilderSectionRewrite('summary', original, revised, original, false, [], true)).toBe(true);
+  });
+
   it('allows evidence-backed hyphenated summary descriptors without treating them as names', async () => {
     const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
     const original = 'Motivated and dependable individual with strong communication, customer service, and teamwork skills. Quick to learn new tasks, adapt to fast-paced environments, and provide friendly, professional service. Known for being reliable, organized, and maintaining a positive attitude while working independently or as part of a team.';
@@ -429,6 +471,108 @@ describe('Resume Studio section rewrite guardrails', () => {
       original,
       original
     )).toBe(true);
+  });
+
+  it('allows target-job names without treating job context as candidate qualification evidence', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const original = 'Customer service professional with retail experience and strong communication skills.';
+    const revised = 'Customer service professional targeting Customer Support Specialist at Northstar Labs, with retail experience and strong communication skills.';
+    const profileEvidence = original;
+    const jobContext = 'Customer Support Specialist\nNorthstar Labs';
+
+    expect(validateResumeBuilderSectionRewrite('summary', original, revised, profileEvidence, false, [], true)).toBe(false);
+    expect(validateResumeBuilderSectionRewrite('summary', original, revised, profileEvidence, false, [], true, jobContext)).toBe(true);
+    expect(validateResumeBuilderSectionRewrite(
+      'summary',
+      original,
+      revised.replace('Northstar Labs', 'Acme Systems'),
+      profileEvidence,
+      false,
+      [],
+      true,
+      jobContext
+    )).toBe(false);
+  });
+
+  it('prioritizes only existing skills that match the saved job', async () => {
+    const { prioritizeResumeSkillsForJob } = await import('./ai-document-assistance.js');
+    const original = [
+      'Organization',
+      'Teamwork & Collaboration',
+      'Microsoft Office',
+      'Customer Service',
+      'Time Management'
+    ].join('\n');
+    const jobDescription = 'Customer service representative. Strong communication and time management. Teamwork and collaboration. Proficient with Microsoft Office.';
+    const reordered = prioritizeResumeSkillsForJob(original, 'Customer Service Representative', jobDescription);
+
+    expect(reordered).toBe([
+      'Microsoft Office',
+      'Customer Service',
+      'Time Management',
+      'Teamwork & Collaboration',
+      'Organization'
+    ].join('\n'));
+    expect(validateSkillListRewrite(original, reordered ?? '')).toBe(true);
+  });
+
+  it('matches transferable skills through equivalent job-description wording', async () => {
+    const { prioritizeResumeSkillsForJob } = await import('./ai-document-assistance.js');
+    const original = [
+      'Organization',
+      'Teamwork & Collaboration',
+      'Problem Solving',
+      'Fast Learner',
+      'Customer Service'
+    ].join('\n');
+    const reordered = prioritizeResumeSkillsForJob(
+      original,
+      'Customer Support Associate',
+      'Assist customers with inquiries, collaborate with coworkers, troubleshoot issues, learn new procedures quickly, and keep work areas organized.'
+    );
+
+    expect(reordered).toBe([
+      'Teamwork & Collaboration',
+      'Customer Service',
+      'Organization',
+      'Problem Solving',
+      'Fast Learner'
+    ].join('\n'));
+    expect(validateSkillListRewrite(original, reordered ?? '')).toBe(true);
+  });
+
+  it('does not create a skills suggestion when there is no role match or no reordering needed', async () => {
+    const { prioritizeResumeSkillsForJob } = await import('./ai-document-assistance.js');
+    expect(prioritizeResumeSkillsForJob('Cooking\nGardening', 'Software Engineer', 'Build distributed systems with Rust.')).toBeNull();
+    expect(prioritizeResumeSkillsForJob('Customer Service\nCommunication\nOrganization', 'Customer Service Representative', 'Customer service and communication skills required.'))
+      .toBe('Customer Service\nCommunication\nOrganization');
+  });
+
+  it('rejects unchanged skills as a no-op but accepts a safe reorder', async () => {
+    const { validateResumeBuilderSectionRewrite } = await import('./ai-document-assistance.js');
+    const skills = 'Customer service\nMicrosoft Excel\nScheduling';
+    expect(validateResumeBuilderSectionRewrite('skills', skills, skills, skills, false, [], true)).toBe(false);
+    expect(validateResumeBuilderSectionRewrite(
+      'skills',
+      skills,
+      'Scheduling\nCustomer service\nMicrosoft Excel',
+      skills,
+      false,
+      [],
+      true
+    )).toBe(true);
+  });
+
+  it('allows fact-checked rewrites of paragraph-style experience without bullet markers', async () => {
+
+    const original = 'Assisted customers with product questions and processed transactions at a retail store.';
+    const revised = 'Helped shoppers with product questions and handled retail transactions.';
+    expect(validateResumeExperienceRewrite(original, revised, original)).toBe(true);
+    expect(validateResumeExperienceRewrite(
+      'Processed 12 customer orders per shift.',
+      'Processed 20 customer orders per shift.',
+      'Processed 12 customer orders per shift.'
+    )).toBe(false);
   });
 
   it('rejects empty or unsupported section rewrites', async () => {

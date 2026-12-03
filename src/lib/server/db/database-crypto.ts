@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -157,7 +158,7 @@ export function withDatabaseBootstrapLock<T>(directory: string, operation: () =>
           continue;
         }
       }
-      if (Date.now() >= deadline) throw new Error('Timed out waiting for the database encryption/migration lock.');
+      if (Date.now() >= deadline) throw new Error('Timed out waiting for the database encryption/migration lock.', { cause: error });
       Atomics.wait(waitCell, 0, 0, 100);
     }
   }

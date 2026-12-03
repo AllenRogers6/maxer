@@ -46,25 +46,25 @@ import { POST as postExtensionBulkImport } from './extension/jobs/import/bulk/+s
 import { DELETE as deleteManagedLocalAi } from './local-ai/managed/+server.js';
 import { POST as postApplicationAttachments } from './applications/[id]/browser-assistance/attachments/+server.js';
 
-const answerBoundary = vi.hoisted(() => ({ questions: vi.fn(), save: vi.fn() }));
+const answerBoundary = vi.hoisted(() => ({ questions: vi.fn<(...args: unknown[]) => unknown>(), save: vi.fn<(...args: unknown[]) => unknown>() }));
 
 const boundaries = vi.hoisted(() => ({
-  rerank: vi.fn(),
-  searchModels: vi.fn(),
-  discoverResources: vi.fn(),
-  discoverLocalAiFiles: vi.fn(),
-  adoptLocalAiFiles: vi.fn(),
-  testLocalAi: vi.fn(),
-  startLocalAiInstall: vi.fn(),
-  startCommunityModelInstall: vi.fn(),
-  collectPublicPageJobs: vi.fn(),
-  benchmarkEmbeddings: vi.fn(),
-  installRecommendationSemanticAssets: vi.fn(),
-  testRecommendationEmbedding: vi.fn(),
-  attachSelectedDocuments: vi.fn(),
-  removeManagedLocalAiFiles: vi.fn(),
-  getLocalAiOverview: vi.fn(),
-  rewriteResumeSection: vi.fn()
+  rerank: vi.fn<(...args: unknown[]) => unknown>(),
+  searchModels: vi.fn<(...args: unknown[]) => unknown>(),
+  discoverResources: vi.fn<(...args: unknown[]) => unknown>(),
+  discoverLocalAiFiles: vi.fn<(...args: unknown[]) => unknown>(),
+  adoptLocalAiFiles: vi.fn<(...args: unknown[]) => unknown>(),
+  testLocalAi: vi.fn<(...args: unknown[]) => unknown>(),
+  startLocalAiInstall: vi.fn<(...args: unknown[]) => unknown>(),
+  startCommunityModelInstall: vi.fn<(...args: unknown[]) => unknown>(),
+  collectPublicPageJobs: vi.fn<(...args: unknown[]) => unknown>(),
+  benchmarkEmbeddings: vi.fn<(...args: unknown[]) => unknown>(),
+  installRecommendationSemanticAssets: vi.fn<(...args: unknown[]) => unknown>(),
+  testRecommendationEmbedding: vi.fn<(...args: unknown[]) => unknown>(),
+  attachSelectedDocuments: vi.fn<(...args: unknown[]) => unknown>(),
+  removeManagedLocalAiFiles: vi.fn<(...args: unknown[]) => unknown>(),
+  getLocalAiOverview: vi.fn<(...args: unknown[]) => unknown>(),
+  rewriteResumeSection: vi.fn<(...args: unknown[]) => unknown>()
 }));
 
 vi.mock('#lib/server/local-ai-reranker.js', async (importOriginal) => {

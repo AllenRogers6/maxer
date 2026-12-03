@@ -83,6 +83,55 @@ describe('structured resume evidence', () => {
     expect(restored.certifications).toBe(profile.certifications);
   });
 
+  it('indexes projects, volunteer work, and awards as complete records', () => {
+    const groupedProfile = {
+      ...profile,
+      projects: [
+        'Maxer desktop application',
+        'Role / context: Developer',
+        'Date: 2026',
+        '• Built local-first resume and job-tracking workflows.'
+      ].join('\n') + '\n\n' + [
+        'MiniCleaning booking website',
+        'Role / context: Developer',
+        '• Built a responsive service-booking flow.'
+      ].join('\n'),
+      volunteerExperience: [
+        'Food shelf volunteer',
+        'Organization: Community Pantry',
+        'Date: 2024',
+        '• Sorted and distributed donations.'
+      ].join('\n'),
+      awards: [
+        'Academic honors',
+        'Issuing organization: Northstar High School',
+        'Date: 2024'
+      ].join('\n')
+    };
+
+    const entries = buildStructuredResumeEntries(groupedProfile);
+    expect(entries.filter((entry) => entry.entryType === 'project')).toHaveLength(2);
+    expect(entries.filter((entry) => entry.entryType === 'volunteer')).toHaveLength(1);
+    expect(entries.filter((entry) => entry.entryType === 'award')).toHaveLength(1);
+    expect(entries.find((entry) => entry.entryType === 'project')?.sourceText)
+      .toBe(groupedProfile.projects.split('\n\n')[0]);
+
+    const normalized = normalizeStructuredResumeProfile(groupedProfile);
+    expect(normalized.projects).toBe(groupedProfile.projects);
+    expect(normalized.volunteerExperience).toBe(groupedProfile.volunteerExperience);
+    expect(normalized.awards).toBe(groupedProfile.awards);
+
+    const restored = restoreStructuredResumeProfile({
+      ...groupedProfile,
+      projects: 'stale project',
+      volunteerExperience: 'stale volunteer',
+      awards: 'stale award'
+    }, entries);
+    expect(restored.projects).toBe(groupedProfile.projects);
+    expect(restored.volunteerExperience).toBe(groupedProfile.volunteerExperience);
+    expect(restored.awards).toBe(groupedProfile.awards);
+  });
+
   it('keeps identical evidence identifiers stable when unrelated sections change', () => {
     const before = buildStructuredResumeEntries(profile).find((entry) => entry.value === 'Microsoft Excel');
     const after = buildStructuredResumeEntries({ ...profile, summary: 'A changed summary.' }).find((entry) => entry.value === 'Microsoft Excel');

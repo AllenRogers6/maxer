@@ -14,10 +14,11 @@ describe('worker background task drain', () => {
     drain.track(first.then(() => {
       drain.track(second);
       secondStarted();
+      return undefined;
     }));
 
     let completed = false;
-    const draining = drain.drain().then(() => { completed = true; });
+    const draining = drain.drain().then(() => { completed = true; return undefined; });
     finishFirst();
     await secondStartedPromise;
     await Promise.resolve();

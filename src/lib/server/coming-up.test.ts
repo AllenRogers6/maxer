@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createOwner } from './auth.js';
 import { getDatabase } from './db/index.js';
 import { addManualJob, createApplication } from './jobs.js';
+import { createNetworkingContact } from './networking.js';
 import { getCareerWorkspace } from './career-workspace.js';
 import { deleteWorkspaceData } from './data-management.js';
 import {
@@ -236,6 +237,41 @@ describe('Coming Up planner', () => {
 
     expect(updateComingUpItem(1, item.id, { completed: false }).completed).toBe(false);
     expect(getCareerWorkspace(1, occupationCode)?.completedTaskIds).not.toContain('foundation');
+  });
+
+  it('includes networking follow-ups in the planner and calendar without private contact details', () => {
+    const privateEmail = 'morgan.private@example.com';
+    const privatePhone = '612-555-0199';
+    const privateNotes = 'Discussed a confidential job search plan.';
+    const followUpAt = new Date(Date.now() + 4 * 86400000).toISOString();
+    const contact = createNetworkingContact(1, {
+      fullName: 'Morgan Rivera',
+      company: 'Northstar Analytics',
+      role: 'Mentor',
+      relationshipType: 'mentor',
+      email: privateEmail,
+      phone: privatePhone,
+      notes: privateNotes,
+      nextFollowUpAt: followUpAt
+    });
+    const snapshot = getComingUpSnapshot(1);
+    const item = snapshot.items.find((entry) => entry.id === 'networking-follow-up-' + contact.id);
+    expect(item).toMatchObject({
+      kind: 'networking_follow_up',
+      title: 'Follow up with Morgan Rivera',
+      description: 'Professional networking follow-up with Northstar Analytics.',
+      startsAt: followUpAt,
+      href: '/networking',
+      source: 'Networking',
+      editable: false
+    });
+
+    const calendar = buildComingUpCalendar(snapshot);
+    expect(calendar).toContain('SUMMARY:Follow up with Morgan Rivera');
+    expect(calendar).toContain('Professional networking follow-up with Northstar Analytics.');
+    expect(calendar).not.toContain(privateEmail);
+    expect(calendar).not.toContain(privatePhone);
+    expect(calendar).not.toContain(privateNotes);
   });
 
   it('exports active planner items as escaped iCalendar events', () => {

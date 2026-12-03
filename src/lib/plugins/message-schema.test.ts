@@ -30,6 +30,12 @@ describe('plugin inbound message schema', () => {
       args: { key: 'settings', value: { compact: true } }
     })).toMatchObject({ type: 'rpc', method: 'storage.set' });
     expect(parsePluginInboundMessage({
+      ...base, type: 'rpc', requestId: 'request-3', method: 'data.planner', args: {}
+    })).toMatchObject({ type: 'rpc', method: 'data.planner' });
+    expect(parsePluginInboundMessage({
+      ...base, type: 'rpc', requestId: 'request-4', method: 'data.networking', args: {}
+    })).toMatchObject({ type: 'rpc', method: 'data.networking' });
+    expect(parsePluginInboundMessage({
       ...base,
       type: 'rpc',
       requestId: 'request-2',

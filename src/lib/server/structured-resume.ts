@@ -9,6 +9,10 @@ export interface StructuredResumeEntry {
   id: string;
   profileId: number;
   sourceResumeId: string | null;
+  sourceResumeFilename: string | null;
+  origin: 'resume_import' | 'manual';
+  verificationStatus: 'confirmed' | 'updated_after_confirmation';
+  confirmedAt: string;
   section: StructuredResumeSection;
   entryType: StructuredResumeEntryType;
   groupId: string | null;
@@ -23,6 +27,12 @@ export interface StructuredResumeEntry {
   evidenceHash: string;
 }
 
+type StructuredResumeEntryInput = Omit<
+  StructuredResumeEntry,
+  'id' | 'profileId' | 'sourceResumeId' | 'sourceResumeFilename' | 'origin' |
+  'verificationStatus' | 'confirmedAt' | 'evidenceHash'
+> & { occurrence?: number };
+
 const BULLET = /^\s*([•●▪◦*-])\s+(.+)$/;
 const DATE_RANGE = /((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])|(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)\s*(?:-|–|—|to)\s*((?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}[-/](?:0?[1-9]|1[0-2])|(?:[A-Za-z]{3,9}\s+)?(?:19|20)\d{2}|\d{1,2}[/-](?:19|20)\d{2}|present|current|now)/i;
 
@@ -36,6 +46,17 @@ function hash(value: string): string {
 
 function splitEntries(value: string): string[] {
   return value.replace(/\r\n?/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
+}
+
+function splitProfileRecords(value: string): string[] {
+  return value.replace(/\r\n?/g, '\n')
+    .split(/\n[ \t]*\n+/)
+    .map((record) => record.trim())
+    .filter(Boolean);
+}
+
+function sectionSeparator(section: StructuredResumeSection): string {
+  return section === 'projects' || section === 'volunteer' || section === 'awards' ? '\n\n' : '\n';
 }
 
 function skillCategory(value: string): string {
@@ -70,13 +91,17 @@ function parseRoleHeader(value: string): {
 
 export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, sourceResumeId: string | null = null): StructuredResumeEntry[] {
   const result: StructuredResumeEntry[] = [];
-  const add = (entry: Omit<StructuredResumeEntry, 'id' | 'profileId' | 'sourceResumeId' | 'evidenceHash'> & { occurrence?: number }) => {
+  const add = (entry: StructuredResumeEntryInput) => {
     const { occurrence = result.length, ...value } = entry;
     result.push({
       ...value,
       id: stableId(value.section, value.entryType, value.sourceText, occurrence),
       profileId: 1,
       sourceResumeId,
+      sourceResumeFilename: null,
+      origin: sourceResumeId ? 'resume_import' : 'manual',
+      verificationStatus: 'confirmed',
+      confirmedAt: '',
       evidenceHash: hash(value.sourceText)
     });
   };
@@ -165,9 +190,10 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
     { section: 'languages', entryType: 'language', content: profile.languages ?? '' }
   ];
   for (const section of sections) {
+    const isCollection = section.section === 'projects' || section.section === 'volunteer' || section.section === 'awards';
     const values = section.section === 'skills'
       ? [...new Set(section.content.split(/\r?\n|[,;|]/).map((value) => value.trim()).filter(Boolean))]
-      : splitEntries(section.content);
+      : isCollection ? splitProfileRecords(section.content) : splitEntries(section.content);
     values.forEach((value, index) => {
       const category = section.entryType === 'skill' ? skillCategory(value) : null;
       add({
@@ -183,25 +209,122 @@ export function buildStructuredResumeEntries(profile: ExtractedResumeProfile, so
 export function syncStructuredResumeProfile(
   sqlite: Database.Database,
   profile: ExtractedResumeProfile,
-  sourceResumeId: string | null
+  sourceResumeId: string | null,
+  mode: 'import' | 'update' | 'restore' = 'restore'
 ): number {
   const entries = buildStructuredResumeEntries(profile, sourceResumeId);
+  const previousEntries = sqlite.prepare(
+    'SELECT id, source_resume_id AS sourceResumeId, section, entry_type AS entryType, sort_order AS sortOrder, evidence_hash AS evidenceHash, origin, verification_status AS verificationStatus, confirmed_at AS confirmedAt FROM resume_profile_entries WHERE profile_id = 1'
+  ).all() as Array<{
+    id: string;
+    sourceResumeId: string | null;
+    section: StructuredResumeSection;
+    entryType: StructuredResumeEntryType;
+    sortOrder: number;
+    evidenceHash: string;
+    origin: 'resume_import' | 'manual';
+    verificationStatus: 'confirmed' | 'updated_after_confirmation';
+    confirmedAt: string;
+  }>;
+  const byId = new Map(previousEntries.map((entry) => [entry.id, entry]));
+  const byPosition = new Map(previousEntries.map((entry) => [
+    [entry.section, entry.entryType, entry.sortOrder].join('\0'),
+    entry
+  ]));
+  const timestamp = new Date().toISOString();
+  const previousSkillAssessments = mode === 'import' ? [] : sqlite.prepare(
+    'SELECT skill_entry_id AS skillEntryId, proficiency_level AS proficiencyLevel, confirmed_at AS confirmedAt, created_at AS createdAt, updated_at AS updatedAt FROM resume_profile_skill_assessments'
+  ).all() as Array<{
+    skillEntryId: string;
+    proficiencyLevel: 'foundational' | 'working' | 'proficient' | 'advanced';
+    confirmedAt: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  const previousSkillEvidence = mode === 'import' ? [] : sqlite.prepare(
+    'SELECT id, skill_entry_id AS skillEntryId, evidence_entry_id AS evidenceEntryId, confirmed_at AS confirmedAt, created_at AS createdAt, updated_at AS updatedAt FROM resume_profile_skill_evidence'
+  ).all() as Array<{
+    id: string;
+    skillEntryId: string;
+    evidenceEntryId: string;
+    confirmedAt: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+
   sqlite.prepare('DELETE FROM resume_profile_entries WHERE profile_id = 1').run();
   const insert = sqlite.prepare(
-    'INSERT INTO resume_profile_entries (id, profile_id, source_resume_id, section, entry_type, group_id, sort_order, category, title, organization, start_date, end_date, value, source_text, evidence_hash, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO resume_profile_entries (id, profile_id, source_resume_id, section, entry_type, group_id, sort_order, category, title, organization, start_date, end_date, value, source_text, evidence_hash, origin, verification_status, confirmed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   );
-  const timestamp = new Date().toISOString();
-  for (const entry of entries) insert.run(
-    entry.id, entry.profileId, entry.sourceResumeId, entry.section, entry.entryType, entry.groupId,
-    entry.sortOrder, entry.category, entry.title, entry.organization, entry.startDate, entry.endDate,
-    entry.value, entry.sourceText, entry.evidenceHash, timestamp
+
+  for (const entry of entries) {
+    const previous = mode === 'import'
+      ? undefined
+      : byId.get(entry.id) ?? byPosition.get([entry.section, entry.entryType, entry.sortOrder].join('\0'));
+    const changed = Boolean(previous && previous.evidenceHash !== entry.evidenceHash);
+    const origin = previous?.origin ?? (
+      mode === 'import' || (mode === 'restore' && sourceResumeId)
+        ? 'resume_import'
+        : 'manual'
+    );
+    const entrySourceResumeId = previous?.sourceResumeId ?? (origin === 'resume_import' ? sourceResumeId : null);
+    const verificationStatus = changed ? 'updated_after_confirmation' : previous?.verificationStatus ?? 'confirmed';
+    const confirmedAt = changed ? timestamp : previous?.confirmedAt || timestamp;
+
+    insert.run(
+      entry.id, entry.profileId, entrySourceResumeId, entry.section, entry.entryType, entry.groupId,
+      entry.sortOrder, entry.category, entry.title, entry.organization, entry.startDate, entry.endDate,
+      entry.value, entry.sourceText, entry.evidenceHash, origin, verificationStatus, confirmedAt, timestamp
+    );
+  }
+
+  // Rebuilding the normalized profile cascades its evidence rows. Restore only
+  // links whose stable source IDs still exist; edited or removed evidence must
+  // be explicitly reviewed again. A fresh resume import resets these choices.
+  const currentEntries = new Map(entries.map((entry) => [entry.id, entry]));
+  const restoreAssessment = sqlite.prepare(
+    'INSERT INTO resume_profile_skill_assessments (skill_entry_id, proficiency_level, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
   );
+  for (const assessment of previousSkillAssessments) {
+    const skill = currentEntries.get(assessment.skillEntryId);
+    if (skill?.section === 'skills' && skill.entryType === 'skill') {
+      restoreAssessment.run(
+        assessment.skillEntryId,
+        assessment.proficiencyLevel,
+        assessment.confirmedAt,
+        assessment.createdAt,
+        timestamp
+      );
+    }
+  }
+
+  const restoreEvidence = sqlite.prepare(
+    'INSERT OR IGNORE INTO resume_profile_skill_evidence (id, skill_entry_id, evidence_entry_id, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+  );
+  for (const link of previousSkillEvidence) {
+    const skill = currentEntries.get(link.skillEntryId);
+    const evidence = currentEntries.get(link.evidenceEntryId);
+    if (
+      skill?.section === 'skills' && skill.entryType === 'skill' &&
+      evidence && ['experience', 'experience_bullet', 'project'].includes(evidence.entryType)
+    ) {
+      restoreEvidence.run(
+        link.id,
+        link.skillEntryId,
+        link.evidenceEntryId,
+        link.confirmedAt,
+        link.createdAt,
+        timestamp
+      );
+    }
+  }
+
   return entries.length;
 }
 
 export function listStructuredResumeEntries(sqlite: Database.Database): StructuredResumeEntry[] {
   const rows = sqlite.prepare(
-    'SELECT id, profile_id AS profileId, source_resume_id AS sourceResumeId, section, entry_type AS entryType, group_id AS groupId, sort_order AS sortOrder, category, title, organization, start_date AS startDate, end_date AS endDate, value, source_text AS sourceText, evidence_hash AS evidenceHash FROM resume_profile_entries WHERE profile_id = 1 ORDER BY section, sort_order, id'
+    'SELECT entries.id, entries.profile_id AS profileId, entries.source_resume_id AS sourceResumeId, documents.original_filename AS sourceResumeFilename, entries.origin, entries.verification_status AS verificationStatus, entries.confirmed_at AS confirmedAt, entries.section, entries.entry_type AS entryType, entries.group_id AS groupId, entries.sort_order AS sortOrder, entries.category, entries.title, entries.organization, entries.start_date AS startDate, entries.end_date AS endDate, entries.value, entries.source_text AS sourceText, entries.evidence_hash AS evidenceHash FROM resume_profile_entries AS entries LEFT JOIN resume_documents AS documents ON documents.id = entries.source_resume_id WHERE entries.profile_id = 1 ORDER BY entries.section, entries.sort_order, entries.id'
   ).all();
   return rows as StructuredResumeEntry[];
 }
@@ -214,7 +337,7 @@ export function normalizeStructuredResumeProfile(profile: ExtractedResumeProfile
     .toSorted((left, right) => left.sortOrder - right.sortOrder)
     .map((entry) => entry.sourceText)
     .filter(Boolean)
-    .join('\n');
+    .join(sectionSeparator(section));
   return {
     ...profile,
     skills: values('skills'),
@@ -238,7 +361,7 @@ export function restoreStructuredResumeProfile(
     const selected = entries.filter((entry) =>
       entry.section === section && (!entryType || entry.entryType === entryType)
     ).toSorted((left, right) => left.sortOrder - right.sortOrder);
-    return selected.length ? selected.map((entry) => entry.sourceText).join('\n') : null;
+    return selected.length ? selected.map((entry) => entry.sourceText).join(sectionSeparator(section)) : null;
   };
   return {
     ...profile,

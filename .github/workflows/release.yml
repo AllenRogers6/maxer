@@ -19,28 +19,68 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  quality:
+    name: Release quality gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js runtime
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      - name: Set up Python for PDF font tooling
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install PDF text-shaping libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfribidi0 libharfbuzz0b libraqm0
+          python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Run static and schema checks
+        run: |
+          npm run lint
+          npm run docs:check
+          npm run check
+
+      - name: Evaluate resume tailoring and profile editing
+        run: npm run test:pre-release-quality
+
+      - name: Rehearse encrypted backup and restore
+        run: npm run test:backup-restore
+
+      - name: Run desktop helper tests
+        run: npm run test:desktop
+
+      - name: Build production application
+        run: npm run build
+
   package:
+
     name: Package ${{ matrix.platform }}
+    needs: quality
     strategy:
       fail-fast: false
       matrix:
         include:
           - runner: windows-latest
             platform: windows-x64
-            node_file: node.exe
-            archive: maxer-windows-x64.zip
           - runner: ubuntu-latest
             platform: linux-x64
             node_file: node
-            archive: maxer-linux-x64.tar.gz
-          - runner: macos-latest
+          - runner: macos-26
             platform: macos-arm64
-            node_file: node
-            archive: maxer-macos-arm64.tar.gz
           - runner: macos-26-intel
             platform: macos-x64
-            node_file: node
-            archive: maxer-macos-x64.tar.gz
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     steps:
@@ -61,7 +101,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libfribidi0 libharfbuzz0b libraqm0
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 libsecret-1-0 libfribidi0 libharfbuzz0b libraqm0
 
       - name: Install macOS text-shaping libraries
         if: runner.os == 'macOS'
@@ -98,6 +138,21 @@ jobs:
         if: runner.os != 'Windows'
         run: python -m pip install --disable-pip-version-check -r requirements-pdf-fonts.txt
 
+      - name: Build macOS Pillow with RAQM support
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          brew install freetype pkgconf
+          export PKG_CONFIG_PATH="$(brew --prefix libraqm)/lib/pkgconfig:$(brew --prefix harfbuzz)/lib/pkgconfig:$(brew --prefix fribidi)/lib/pkgconfig:$(brew --prefix freetype)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          pkg-config --modversion raqm
+          python -m pip install --disable-pip-version-check --force-reinstall --no-binary=Pillow Pillow==13.0.0
+
+      - name: Verify Linux and macOS Pillow RAQM support
+        if: runner.os != 'Windows'
+        run: |
+          python -c "from PIL import features; enabled = features.check_feature('raqm'); print('Pillow RAQM support:', enabled); assert enabled"
+          python -c "import fontTools; print('fontTools:', fontTools.__version__)"
+
       - name: Verify Windows MSYS2 Pillow RAQM support
         if: runner.os == 'Windows'
         shell: pwsh
@@ -113,8 +168,101 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Build production application
-        run: npm run build
+      - name: Build and sign native Windows installer
+        if: runner.os == 'Windows'
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          MAXER_WIN_SIGN_PUBLISHER_NAME: ${{ vars.MAXER_WIN_SIGN_PUBLISHER_NAME }}
+          MAXER_WIN_SIGN_ENDPOINT: ${{ vars.MAXER_WIN_SIGN_ENDPOINT }}
+          MAXER_WIN_SIGN_CERTIFICATE_PROFILE: ${{ vars.MAXER_WIN_SIGN_CERTIFICATE_PROFILE }}
+          MAXER_WIN_SIGN_ACCOUNT_NAME: ${{ vars.MAXER_WIN_SIGN_ACCOUNT_NAME }}
+        run: npm run desktop:dist:release
+
+      - name: Build, sign, and notarize native macOS installer
+        if: runner.os == 'macOS'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          MAC_SIGNING_TEAM_ID: ${{ vars.MAC_SIGNING_TEAM_ID }}
+        run: npm run desktop:dist:release
+
+      - name: Build native Linux installers
+        if: runner.os == 'Linux'
+        run: npm run desktop:dist:release
+
+      - name: Run desktop helper tests
+        run: npm run test:desktop
+
+      - name: Launch packaged desktop smoke test (Linux and macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run --auto-servernum --server-args="-screen 0 1600x1200x24" npm run test:desktop:smoke
+          else
+            npm run test:desktop:smoke
+          fi
+
+      - name: Launch packaged desktop smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          npm run test:desktop:smoke *>&1 | Tee-Object -FilePath desktop-smoke.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify Windows Authenticode signatures
+        if: runner.os == 'Windows'
+        env:
+          MAXER_WIN_SIGN_PUBLISHER_NAME: ${{ vars.MAXER_WIN_SIGN_PUBLISHER_NAME }}
+        shell: pwsh
+        run: |
+          $expectedPublisher = $env:MAXER_WIN_SIGN_PUBLISHER_NAME
+          if ([string]::IsNullOrWhiteSpace($expectedPublisher)) { throw 'Set MAXER_WIN_SIGN_PUBLISHER_NAME to the Azure certificate Common Name.' }
+          $files = @(Get-ChildItem -Path release-desktop -Recurse -Filter '*.exe' -File -ErrorAction SilentlyContinue)
+          if ($files.Count -eq 0) { throw 'No Windows executables were found to verify.' }
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature $file.FullName
+            if ($signature.Status -ne 'Valid') {
+              throw "Invalid or missing Authenticode signature: $($file.FullName) ($($signature.Status))"
+            }
+            if (-not $signature.SignerCertificate) {
+              throw "Missing signing certificate: $($file.FullName)"
+            }
+            $publisher = $signature.SignerCertificate.GetNameInfo('SimpleName', $false)
+            if ($publisher -ne $expectedPublisher) {
+              throw "Unexpected publisher for $($file.FullName): $publisher"
+            }
+            Write-Host "$($file.Name): $($signature.Status) — $publisher"
+          }
+
+      - name: Verify macOS signing, Gatekeeper acceptance, and notarization
+        if: runner.os == 'macOS'
+        env:
+          MAC_SIGNING_TEAM_ID: ${{ vars.MAC_SIGNING_TEAM_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(find release-desktop -type d -name 'Maxer.app' -print -quit)"
+          dmg="$(find release-desktop -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          test -n "$app"
+          test -n "$dmg"
+          metadata="$(codesign -dv --verbose=4 "$app" 2>&1)"
+          printf '%s\n' "$metadata"
+          grep -F "Authority=Developer ID Application:" <<< "$metadata"
+          if [ -z "$MAC_SIGNING_TEAM_ID" ]; then
+            echo "Set MAC_SIGNING_TEAM_ID to the Apple Developer Team ID." >&2
+            exit 1
+          fi
+          grep -F "TeamIdentifier=$MAC_SIGNING_TEAM_ID" <<< "$metadata"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --verbose --type exec "$app"
+          xcrun stapler validate "$app"
 
       - name: Verify generated PDF fallback fonts are in portable assets
         shell: bash
@@ -132,9 +280,6 @@ jobs:
           test -s build/client/fonts/OFL-NotoColorEmoji.txt
           test -s build/client/fonts/Unicode-Emoji-Data.txt
 
-      - name: Bundle the production scheduler worker
-        run: npx esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs
-
       - name: Install the platform-matched Chromium runtime
         shell: bash
         run: |
@@ -142,10 +287,12 @@ jobs:
           export PLAYWRIGHT_BROWSERS_PATH="$GITHUB_WORKSPACE/.playwright-browsers"
           npx playwright install chromium
 
-      - name: Remove development-only dependencies
+      - name: Remove development-only dependencies for Linux portable bundle
+        if: matrix.platform == 'linux-x64'
         run: npm prune --omit=dev --no-audit --no-fund
 
-      - name: Assemble portable application bundle
+      - name: Assemble Linux portable application bundle
+        if: matrix.platform == 'linux-x64'
         shell: bash
         run: |
           set -euo pipefail
@@ -154,7 +301,7 @@ jobs:
           cp "$(command -v node)" "$APP/runtime/${{ matrix.node_file }}"
           cp -R build node_modules src/lib package.json "$APP/"
           cp -R .playwright-browsers "$APP/runtime/browsers"
-          cp scripts/start.mjs scripts/desktop.mjs scripts/database-key.mjs scripts/backup.mjs scripts/restore.mjs "$APP/scripts/"
+          cp scripts/start.mjs scripts/desktop.mjs scripts/database-key.mjs scripts/backup-restore-utils.mjs scripts/backup.mjs scripts/restore.mjs "$APP/scripts/"
           cp worker.mjs "$APP/worker.mjs"
           cp drizzle/*.sql "$APP/drizzle/"
           cp release/README.txt "$APP/README.txt"
@@ -169,21 +316,48 @@ jobs:
             fi
           fi
 
-      - name: Create platform archive
+      - name: Create Linux portable archive
+        if: matrix.platform == 'linux-x64'
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ matrix.platform }}" = "windows-x64" ]; then
-            powershell -NoProfile -Command "Compress-Archive -Path 'release-bundle/*' -DestinationPath '${{ matrix.archive }}' -Force"
-          else
-            tar -czf "${{ matrix.archive }}" -C release-bundle .
-          fi
+          tar -czf maxer-linux-x64.tar.gz -C release-bundle .
 
-      - name: Upload platform archive
+      - name: Upload Linux portable archive
+        if: matrix.platform == 'linux-x64'
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.platform }}
-          path: ${{ matrix.archive }}
+          name: portable-linux-x64
+          path: maxer-linux-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload native Linux installers
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.platform }}
+          path: |
+            release-desktop/*.AppImage
+            release-desktop/*.pacman
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload native macOS installer
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.platform }}
+          path: release-desktop/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload native Windows installer
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.platform }}
+          path: release-desktop/*.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -197,6 +371,13 @@ jobs:
         with:
           path: release-assets
           merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          test -s SHA256SUMS
 
       - name: Publish release assets
         uses: softprops/action-gh-release@v2

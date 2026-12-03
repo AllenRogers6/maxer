@@ -3,6 +3,8 @@ import type { PageServerLoad } from './$types.js';
 import { getConfirmedResumeProfile, listResumeDocuments } from '#lib/server/resumes.js';
 import { listResumeBuilderDocuments } from '#lib/server/resume-builder-documents.js';
 import { listResumeTailoringLibraryItems } from '#lib/server/resume-tailorings.js';
+import { getDatabase } from '#lib/server/db/index.js';
+import { listStructuredResumeEntries } from '#lib/server/structured-resume.js';
 
 export const load: PageServerLoad = ({ locals }) => {
   if (!locals.ownerId) throw redirect(303, '/');
@@ -57,5 +59,7 @@ export const load: PageServerLoad = ({ locals }) => {
       status: tailoring.status
     }))
   ].toSorted((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-  return { resumes, libraryItems, confirmedProfile: getConfirmedResumeProfile() };
+  const confirmedProfile = getConfirmedResumeProfile();
+  const profileEvidence = confirmedProfile ? listStructuredResumeEntries(getDatabase().sqlite) : [];
+  return { resumes, libraryItems, confirmedProfile, profileEvidence };
 };

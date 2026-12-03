@@ -17,6 +17,12 @@ describe('plugin sandbox document', () => {
     expect(document).not.toContain(source);
   });
 
+  it('exposes new data domains through separately permission-gated RPC calls', () => {
+    const document = createPluginSandboxDocument('');
+    expect(document).toContain("planner: () => request('data.planner')");
+    expect(document).toContain("networking: () => request('data.networking')");
+  });
+
   it('keeps empty code from producing an executable plugin script URL', () => {
     const document = createPluginSandboxDocument('');
     expect(document).not.toContain('data:text/javascript');

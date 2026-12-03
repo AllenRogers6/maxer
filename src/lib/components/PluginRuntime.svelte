@@ -1,4 +1,5 @@
 <script lang="ts">
+  // oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
   import { afterUpdate, onMount } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import { showToast } from '#lib/ui/toasts.js';
@@ -6,6 +7,7 @@
   import type { PluginPermission, PluginPageContribution, PluginJobDecoration, RuntimePlugin } from '#lib/plugins/types.js';
   import { createPluginSandboxDocument } from '#lib/plugins/sandbox.js';
   import { parsePluginInboundMessage } from '#lib/plugins/message-schema.js';
+  import { isPluginReadableJobSource } from '#lib/plugins/job-source-policy.js';
 
   export let plugins: RuntimePlugin[] = [];
   export let activePluginId = '';
@@ -154,7 +156,11 @@
         const response = await fetch('/api/jobs', { headers: { accept: 'application/json' } });
         if (!response.ok) throw new Error('Job data could not be loaded.');
         const result = await response.json() as { jobs?: unknown[] };
-        return (Array.isArray(result.jobs) ? result.jobs : []).slice(0, 20).map(safeJob);
+        const jobs = (Array.isArray(result.jobs) ? result.jobs : []).filter((value) =>
+          Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+            isPluginReadableJobSource((value as Record<string, unknown>).sourceNames))
+        );
+        return jobs.slice(0, 20).map(safeJob);
       }
       case 'data.applications': {
         if (!hasPermission(plugin, 'applications.read')) throw new Error('Grant the applications.read permission to read application data.');
@@ -162,6 +168,46 @@
         if (!response.ok) throw new Error('Application data could not be loaded.');
         const result = await response.json() as { applications?: unknown[] };
         return (Array.isArray(result.applications) ? result.applications : []).slice(0, 50).map(safeApplication);
+      }
+      case 'data.planner': {
+        if (!hasPermission(plugin, 'planner.read')) throw new Error('Grant the planner.read permission to read planner summaries.');
+        const response = await fetch('/api/plugins/data/planner', { headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('Planner data could not be loaded.');
+        const result = await response.json() as { items?: unknown[] };
+        return (Array.isArray(result.items) ? result.items : []).slice(0, 100).map((value) => {
+          const item = value && typeof value === 'object' && !Array.isArray(value)
+            ? value as Record<string, unknown> : {};
+          const text = (key: string, max: number) => typeof item[key] === 'string' ? (item[key] as string).slice(0, max) : '';
+          return {
+            id: text('id', 80),
+            kind: text('kind', 40),
+            title: text('title', 160),
+            startsAt: text('startsAt', 50),
+            endsAt: item.endsAt === null ? null : text('endsAt', 50),
+            completed: item.completed === true
+          };
+        });
+      }
+      case 'data.networking': {
+        if (!hasPermission(plugin, 'networking.read')) throw new Error('Grant the networking.read permission to read contact summaries.');
+        const response = await fetch('/api/plugins/data/networking', { headers: { accept: 'application/json' } });
+        if (!response.ok) throw new Error('Networking data could not be loaded.');
+        const result = await response.json() as { contacts?: unknown[] };
+        return (Array.isArray(result.contacts) ? result.contacts : []).slice(0, 100).map((value) => {
+          const contact = value && typeof value === 'object' && !Array.isArray(value)
+            ? value as Record<string, unknown> : {};
+          const text = (key: string, max: number) => typeof contact[key] === 'string' ? (contact[key] as string).slice(0, max) : '';
+          return {
+            id: text('id', 80),
+            fullName: text('fullName', 120),
+            company: text('company', 160),
+            role: text('role', 160),
+            relationshipType: text('relationshipType', 40),
+            status: text('status', 30),
+            nextFollowUpAt: contact.nextFollowUpAt === null ? null : text('nextFollowUpAt', 50),
+            lastContactedAt: contact.lastContactedAt === null ? null : text('lastContactedAt', 50)
+          };
+        });
       }
       case 'storage.get': {
         if (!hasPermission(plugin, 'storage')) throw new Error('Grant the storage permission to use plugin storage.');
@@ -327,6 +373,7 @@
       }
       void handleRpc(plugin, message as unknown as Record<string, unknown>).then((result) => {
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: true, result });
+        return result;
       }).catch((error) => {
         const exception = error instanceof Error ? error : null;
         post(plugin.id, { type: 'rpc-result', requestId: message.requestId, ok: false, error: 'Plugin request failed. Check System diagnostics.' });

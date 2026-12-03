@@ -36,6 +36,7 @@
     if (pending) return pending;
     const destruction = Promise.resolve().then(async () => {
       if (typeof task.destroy === 'function') await task.destroy();
+      return undefined;
     }).catch(() => undefined);
     taskDestructions.set(task, destruction);
     return destruction;

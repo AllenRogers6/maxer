@@ -1,5 +1,51 @@
 const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
-  'customer service': ['customer support', 'client service', 'client support', 'guest services'],
+  'customer service': [
+    'customer support', 'client service', 'client support', 'guest services',
+    'service orientation', 'social perceptiveness', 'active listening', 'customer relations'
+  ],
+  'teamwork collaboration': [
+    'teamwork', 'team collaboration', 'collaboration', 'cooperation', 'coordination',
+    'working with others', 'team player'
+  ],
+  communication: [
+    'written communication', 'verbal communication', 'customer communication',
+    'active listening', 'speaking', 'writing', 'reading comprehension'
+  ],
+  'time management': [
+    'prioritization', 'prioritizing work', 'planning and prioritizing work',
+    'scheduling', 'time management skills', 'managing time'
+  ],
+  organization: [
+    'organizational skills', 'planning and organizing', 'organizing work',
+    'record keeping', 'recordkeeping', 'maintaining records', 'documentation'
+  ],
+  'problem solving': [
+    'problem-solving', 'complex problem solving', 'critical thinking',
+    'judgment and decision making', 'troubleshooting', 'issue resolution'
+  ],
+  adaptability: [
+    'flexibility', 'adapting to change', 'adjusting to change', 'resilience'
+  ],
+  'attention to detail': [
+    'detail oriented', 'accuracy', 'precision', 'monitoring', 'quality control',
+    'checking for errors', 'inspecting work'
+  ],
+  'fast learner': [
+    'quick learner', 'active learning', 'learning strategies', 'rapid learning',
+    'learning new procedures'
+  ],
+  dependability: [
+    'reliability', 'dependable', 'punctuality', 'consistent attendance', 'work ethic'
+  ],
+  'computer literacy': [
+    'computer skills', 'computer and electronics', 'computer literacy',
+    'software use', 'digital tools', 'office productivity software'
+  ],
+  'microsoft office': [
+    'microsoft 365', 'office suite', 'microsoft word', 'microsoft excel',
+    'microsoft outlook', 'microsoft powerpoint', 'spreadsheet software',
+    'word processing', 'presentation software', 'excel', 'outlook', 'powerpoint'
+  ],
   'microsoft excel': ['excel', 'ms excel', 'spreadsheet', 'spreadsheets', 'spreadsheet software'],
   scheduling: ['appointment scheduling', 'calendar management', 'staff scheduling'],
   'point of sale': ['pos', 'point-of-sale', 'cash register', 'payment processing'],
@@ -7,7 +53,6 @@ const SKILL_EQUIVALENTS: Readonly<Record<string, readonly string[]>> = {
   troubleshooting: ['issue resolution', 'technical support', 'problem solving'],
   'inventory management': ['stock control', 'inventory control', 'stock management'],
   'order processing': ['order fulfillment', 'order management'],
-  communication: ['written communication', 'verbal communication', 'customer communication'],
   'project management': ['project coordination', 'project planning'],
   'javascript': ['js', 'ecmascript'],
   'typescript': ['ts'],
@@ -94,20 +139,27 @@ export function matchesRequirementPhrase(text: string, phrase: string): boolean 
 }
 
 export function scoreRequirementEvidence(value: string, signals: RequirementSignal[]): { score: number; matched: string[] } {
+  const uniqueSignals = new Map<string, RequirementSignal>();
+  for (const signal of signals) {
+    const key = canonicalizeRequirement(signal.text);
+    const existing = uniqueSignals.get(key);
+    if (!existing || signal.weight > existing.weight) uniqueSignals.set(key, signal);
+  }
+  const rankedSignals = [...uniqueSignals.values()];
   const tokens = new Set(meaningfulMatchingTokens(value));
   const matched: string[] = [];
   let score = 0;
-  const signalTerms = signals.map((signal) => [...new Set(meaningfulMatchingTokens(signal.text))]);
+  const signalTerms = rankedSignals.map((signal) => [...new Set(meaningfulMatchingTokens(signal.text))]);
   const frequencies = new Map<string, number>();
   for (const terms of signalTerms) {
     for (const term of terms) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
   }
-  for (let index = 0; index < signals.length; index += 1) {
-    const signal = signals[index];
+  for (let index = 0; index < rankedSignals.length; index += 1) {
+    const signal = rankedSignals[index];
     const terms = signalTerms[index];
     if (!signal || !terms) continue;
     if (!terms.length || (terms.length === 1 && !matchesRequirementPhrase(value, signal.text))) continue;
-    const termWeight = (term: string) => 1 + Math.log(1 + signals.length / (frequencies.get(term) ?? 1));
+    const termWeight = (term: string) => 1 + Math.log(1 + rankedSignals.length / (frequencies.get(term) ?? 1));
     const totalWeight = terms.reduce((sum, term) => sum + termWeight(term), 0);
     const matchedWeight = terms.filter((term) => tokens.has(term)).reduce((sum, term) => sum + termWeight(term), 0);
     const coverage = matchedWeight / Math.max(1, totalWeight);

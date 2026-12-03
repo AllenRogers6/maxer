@@ -52,7 +52,7 @@ export function getSearchSchedule(): SearchSchedule {
     JOIN source_configurations source ON source.id = state.source_configuration_id
     WHERE source.enabled = 1
       AND (
-        source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble')
+        source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas','remotive')
         OR EXISTS (
           SELECT 1 FROM source_access_policies policy
           WHERE policy.source_configuration_id = source.id
@@ -157,7 +157,7 @@ export function claimDueSourceCrawl(workerId: string, nowMs = Date.now()): Sourc
       LEFT JOIN source_crawl_host_state host ON host.crawl_host = state.crawl_host
       WHERE source.enabled = 1
         AND (
-          source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble')
+          source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas','remotive')
           OR EXISTS (
             SELECT 1 FROM source_access_policies policy
             WHERE policy.source_configuration_id = source.id

@@ -75,6 +75,55 @@ describe('plugin management and capability storage APIs', () => {
     }))).status).toBe(400);
   });
 
+  it('advertises the separately granted planner and networking read capabilities', async () => {
+    const response = await listPlugins(event('GET', '/api/plugins', 1));
+    expect(response.status).toBe(200);
+    expect((await response.json()).capabilities).toEqual(expect.arrayContaining([
+      'planner.read',
+      'networking.read'
+    ]));
+  });
+
+  it('installs curated starter plugins disabled with only their declared capabilities', async () => {
+    const entryLevel = await createPlugin(event('POST', '/api/plugins', 1, {
+      starterId: 'entry-level-role-finder'
+    }));
+    expect(entryLevel.status).toBe(201);
+    const entryResult = await entryLevel.json();
+    expect(entryResult.id).toBeTruthy();
+
+    const applicationOverview = await createPlugin(event('POST', '/api/plugins', 1, {
+      starterId: 'application-pipeline-overview'
+    }));
+    expect(applicationOverview.status).toBe(201);
+    const applicationResult = await applicationOverview.json();
+
+    const listing = await listPlugins(event('GET', '/api/plugins', 1));
+    expect((await listing.json()).plugins).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: entryResult.id,
+        name: 'Entry-level Role Finder',
+        enabled: false,
+        permissions: [],
+        rules: expect.objectContaining({ badge: 'Entry-level', scoreAdjustment: 4 })
+      }),
+      expect.objectContaining({
+        id: applicationResult.id,
+        name: 'Application Pipeline Overview',
+        enabled: false,
+        permissions: ['applications.read', 'ui.pages', 'ui.navigation'],
+        sourceCode: expect.stringContaining('data.applications()')
+      })
+    ]));
+  });
+
+  it('rejects unknown plugin starter identifiers', async () => {
+    const response = await createPlugin(event('POST', '/api/plugins', 1, {
+      starterId: 'remote-code-marketplace-plugin'
+    }));
+    expect(response.status).toBe(400);
+  });
+
   it('continues importing previously exported JSON plugin manifests', async () => {
     const response = await createPlugin(event('POST', '/api/plugins', 1, {
       manifestVersion: 1,

@@ -38,7 +38,7 @@ describe('shared application question identity', () => {
 
   it('keeps semantic option identity independent of option order', () => {
     const first = buildApplicationQuestionIdentity(base);
-    const reordered = buildApplicationQuestionIdentity({ ...base, options: [...base.options].reverse() });
+    const reordered = buildApplicationQuestionIdentity({ ...base, options: base.options.toReversed() });
     expect(reordered.semanticKey).toBe(first.semanticKey);
     expect(reordered.structuralKey).toBe(first.structuralKey);
   });

@@ -50,6 +50,7 @@ import { POST as postExchangeRates, GET as getExchangeRates } from './exchange-r
 import { GET as getPreferences, PUT as putPreferences } from './preferences/+server.js';
 import { POST as completeOnboarding } from './onboarding/+server.js';
 import { GET as getSkillConfirmations, POST as postSkillConfirmation } from './profile/skill-confirmations/+server.js';
+import { GET as getProfileSkillEvidence, PUT as putProfileSkillEvidence } from './profile/skill-evidence/+server.js';
 
 import { GET as getClusterStatus } from './cluster/status/+server.js';
 import { GET as getNotificationsSettings, PUT as putNotificationsSettings } from './notification-settings/+server.js';
@@ -84,13 +85,13 @@ import { GET as exportBrowserDebug, DELETE as clearBrowserDebug } from './debug/
 import { GET as getDebugEvents, DELETE as clearDebugEvents } from './debug/events/+server.js';
 
 const routeBoundaries = vi.hoisted(() => ({
-  feedPreview: vi.fn(),
-  runSearch: vi.fn(),
-  importJobPostingFromUrl: vi.fn(),
-  fetchPinnedPublic: vi.fn(),
-  searchCredentialProviderItems: vi.fn(),
-  getPossibleRequirementEvidence: vi.fn(),
-  extractJobRequirementsWithLocalAi: vi.fn()
+  feedPreview: vi.fn<(...args: unknown[]) => unknown>(),
+  runSearch: vi.fn<(...args: unknown[]) => unknown>(),
+  importJobPostingFromUrl: vi.fn<(...args: unknown[]) => unknown>(),
+  fetchPinnedPublic: vi.fn<(...args: unknown[]) => unknown>(),
+  searchCredentialProviderItems: vi.fn<(...args: unknown[]) => unknown>(),
+  getPossibleRequirementEvidence: vi.fn<(...args: unknown[]) => unknown>(),
+  extractJobRequirementsWithLocalAi: vi.fn<(...args: unknown[]) => unknown>()
 }));
 const feedPreview = routeBoundaries.feedPreview;
 vi.mock('#lib/server/custom-feeds.js', async (importOriginal) => {
@@ -214,12 +215,12 @@ beforeEach(() => {
     jobs: [{ id: 'synthetic-search-result', title: 'Synthetic search result' }]
   });
   routeBoundaries.importJobPostingFromUrl.mockReset();
-  routeBoundaries.importJobPostingFromUrl.mockImplementation(async (url: string) => ({
+  routeBoundaries.importJobPostingFromUrl.mockImplementation(async (url) => ({
     title: 'Synthetic inbound job alert',
     employerName: 'Synthetic Job Alert Employer',
     locationText: 'Remote · US',
     descriptionText: 'Synthetic application route fixture.',
-    sourceUrl: url
+    sourceUrl: String(url)
   }));
   routeBoundaries.searchCredentialProviderItems.mockReset();
   routeBoundaries.searchCredentialProviderItems.mockResolvedValue([{
@@ -560,6 +561,7 @@ describe('positive owner API contracts', () => {
 
   it('exercises category-independent profile, diagnostics, privacy, and debug read paths', async () => {
     assertSuccessful(await getSkillConfirmations(event('GET', '/api/profile/skill-confirmations')), 'skill confirmations GET');
+    assertSuccessful(await getProfileSkillEvidence(event('GET', '/api/profile/skill-evidence')), 'profile skill evidence GET');
     assertSuccessful(await getResumeSnippets(event('GET', '/api/resume-snippets')), 'resume snippets GET');
     assertSuccessful(await getApplicationReplies(event('GET', '/api/application-replies')), 'application replies GET');
     assertSuccessful(await exportData(event('GET', '/api/data/export')), 'workspace export GET');
@@ -890,6 +892,16 @@ describe('positive owner API contracts', () => {
     }));
     assertSuccessful(response, 'onboarding POST');
     expect(await response.json()).toEqual({ ok: true, completed: true });
+  });
+
+  it('rejects a well-formed skill evidence update for an unknown profile skill', async () => {
+    const response = await putProfileSkillEvidence(event('PUT', '/api/profile/skill-evidence', {
+      skillEntryId: '0'.repeat(64),
+      proficiencyLevel: 'working',
+      evidenceEntryIds: [],
+      reviewed: true
+    }));
+    expect(response.status).toBe(409);
   });
 
   it('handles a schema-valid skill confirmation when no repeated unknown skill is suggested', async () => {

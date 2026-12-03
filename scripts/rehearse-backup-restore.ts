@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import Database from 'better-sqlite3';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createOwner } from '../src/lib/server/auth.js';
@@ -108,6 +108,39 @@ try {
   assert.equal(existsSync(unencryptedBackupPath), false);
 
   run(['scripts/backup.mjs', backupPath], sourceDirectory);
+  run(['scripts/verify-backup.mjs', backupPath], sourceDirectory);
+
+  const invalidBackupPath = join(root, 'invalid-backup.sqlite');
+  writeFileSync(invalidBackupPath, 'not an encrypted Maxer database');
+  const invalidVerification = spawnSync(process.execPath, ['scripts/verify-backup.mjs', invalidBackupPath], {
+    cwd: process.cwd(),
+    env: { ...process.env, MAXER_DATA_DIR: sourceDirectory, MAXER_DATABASE_KEY: databaseKey },
+    encoding: 'utf8'
+  });
+  assert.equal(invalidVerification.error, undefined, invalidVerification.error?.message);
+  assert.notEqual(invalidVerification.status, 0, 'Backup verification must reject an invalid selected file.');
+  assert.equal(readFileSync(invalidBackupPath, 'utf8'), 'not an encrypted Maxer database',
+    'Verification must not modify the selected backup file.');
+  const backupStatusPath = join(sourceDirectory, 'last-successful-backup.json');
+  assert.equal(existsSync(backupStatusPath), true, 'A successful backup must record its local status.');
+  const backupStatus = JSON.parse(readFileSync(backupStatusPath, 'utf8')) as {
+    version: number;
+    lastSuccessfulAt: string;
+    backupPath: string;
+    fileName: string;
+    sizeBytes: number;
+    includesKeySidecar: boolean;
+  };
+  assert.equal(backupStatus.version, 1);
+  assert.equal(Number.isNaN(Date.parse(backupStatus.lastSuccessfulAt)), false);
+  assert.equal(backupStatus.backupPath, backupPath);
+  assert.equal(backupStatus.fileName, backupPath.split(/[\\/]/).at(-1));
+  assert.equal(backupStatus.sizeBytes, statSync(backupPath).size);
+  assert.equal(typeof backupStatus.includesKeySidecar, 'boolean');
+  if (backupStatus.includesKeySidecar) {
+    assert.equal(existsSync(backupPath + '.key.enc'), true, 'Encrypted database backups must retain their wrapped-key sidecar.');
+  }
+  assert.equal(statSync(backupStatusPath).mode & 0o077, 0, 'Backup status metadata must not be group/world accessible.');
   assert.equal(statSync(backupPath).mode & 0o777, 0o600);
   assert.equal(hasPlaintextSqliteHeader(backupPath), false, 'The database backup must be SQLCipher-encrypted.');
   const encryptedBackup = readFileSync(backupPath);

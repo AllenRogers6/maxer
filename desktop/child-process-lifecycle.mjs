@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 export async function stopChildProcesses(children, { gracePeriodMs = 12_000 } = {}) {
   const running = [...new Set(children.filter((child) => child && child.exitCode === null))];
   for (const child of running) {

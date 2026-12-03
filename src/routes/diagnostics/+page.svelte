@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { invalidateAll } from '$app/navigation';
   import type { PageData } from './$types.js';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
@@ -19,6 +20,34 @@
   $: errorCount = summary.byLevel.error + summary.byLevel.fatal;
   $: hasFilters = level !== 'all' || scope !== 'all';
 
+  function healthTone(state: string): 'success' | 'warning' | 'danger' | 'neutral' {
+    if (state === 'healthy') return 'success';
+    if (state === 'warning') return 'warning';
+    return 'neutral';
+  }
+
+  function healthLabel(state: string): string {
+    if (state === 'healthy') return 'Healthy';
+    if (state === 'warning') return 'Needs attention';
+    if (state === 'inactive') return 'Inactive';
+    return 'Unknown';
+  }
+
+  function formatFileSize(bytes: number | null): string {
+    if (bytes === null) return 'Size unavailable';
+    if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(1) + ' GB';
+    if (bytes >= 1024 ** 2) return (bytes / 1024 ** 2).toFixed(1) + ' MB';
+    if (bytes >= 1024) return Math.round(bytes / 1024) + ' KB';
+    return bytes + ' bytes';
+  }
+
+  function formatBytes(bytes: number | null): string {
+    if (bytes === null) return 'Unavailable';
+    if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(1) + ' GB free';
+    if (bytes >= 1024 ** 2) return Math.round(bytes / 1024 ** 2) + ' MB free';
+    return Math.round(bytes / 1024) + ' KB free';
+  }
+
   async function refresh() {
     if (busy) return;
     busy = true;
@@ -32,6 +61,7 @@
       const result = await response.json() as { events: PageData['events']; summary: PageData['summary'] };
       events = result.events;
       summary = result.summary;
+      await invalidateAll();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Could not load diagnostic events.';
     } finally {
@@ -115,11 +145,75 @@
     <article><span>Latest event</span><strong class="diagnostic-latest">{summary.latestAt ? new Date(summary.latestAt).toLocaleTimeString() : 'None'}</strong><small>{summary.latestAt ? new Date(summary.latestAt).toLocaleDateString() : 'No events recorded'}</small></article>
   </section>
 
+  <section class="diagnostic-health" aria-labelledby="diagnostic-health-title">
+    <div class="diagnostic-health-heading">
+      <div>
+        <h2 id="diagnostic-health-title">Application health</h2>
+      </div>
+      <p class="fine-print">Read-only checks. Some runtimes are checked only while in use.</p>
+    </div>
+    <div class="diagnostic-health-list">
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="database" size={18} /></div>
+        <div class="diagnostic-health-copy"><strong>Database integrity</strong><p>{data.health.database.detail}</p></div>
+        <Badge tone={healthTone(data.health.database.state)}>{healthLabel(data.health.database.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="activity" size={18} /></div>
+        <div class="diagnostic-health-copy"><strong>Background worker</strong><p>{data.health.worker.detail}</p></div>
+        <Badge tone={healthTone(data.health.worker.state)}>{healthLabel(data.health.worker.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="radar" size={18} /></div>
+        <div class="diagnostic-health-copy">
+          <strong>Job sources</strong>
+          <p>{data.health.sources.enabled} enabled of {data.health.sources.total} configured · {data.health.sources.failing} unresolved failures</p>
+          <small>{data.health.sources.lastSuccessAt ? 'Latest successful retrieval: ' + new Date(data.health.sources.lastSuccessAt).toLocaleString() : data.health.sources.detail}</small>
+        </div>
+        <Badge tone={healthTone(data.health.sources.state)}>{healthLabel(data.health.sources.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="memory" size={18} /></div>
+        <div class="diagnostic-health-copy"><strong>Local AI runtime</strong><p>{data.health.localAi.detail}</p></div>
+        <Badge tone={healthTone(data.health.localAi.state)}>{healthLabel(data.health.localAi.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="web" size={18} /></div>
+        <div class="diagnostic-health-copy">
+          <strong>Browser activity</strong>
+          <p>{data.health.browser.activeSessions} active application sessions · {data.health.browser.profiles} saved browser profiles</p>
+          <small>{data.health.browser.detail}</small>
+        </div>
+        <Badge tone={healthTone(data.health.browser.state)}>{data.health.browser.activeSessions > 0 ? 'In use' : 'On demand'}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="hard_drive" size={18} /></div>
+        <div class="diagnostic-health-copy"><strong>Maxer data volume</strong><p>{formatBytes(data.health.disk.availableBytes)}</p><small>{data.health.disk.detail}</small></div>
+        <Badge tone={healthTone(data.health.disk.state)}>{healthLabel(data.health.disk.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="archive" size={18} /></div>
+        <div class="diagnostic-health-copy">
+          <strong>Database backup</strong>
+          <p>{data.health.backups.lastSuccessfulAt
+            ? 'Last successful backup: ' + new Date(data.health.backups.lastSuccessfulAt).toLocaleString()
+            : data.health.backups.detail}</p>
+          {#if data.health.backups.fileName}
+            <small>{data.health.backups.fileName} · {formatFileSize(data.health.backups.sizeBytes)}</small>
+          {/if}
+          <small>{data.health.backups.detail}</small>
+          <small>Choose the backup destination when creating a backup. Maxer stores the status record locally and does not move or upload the backup.</small>
+        </div>
+        <Badge tone={healthTone(data.health.backups.state)}>{healthLabel(data.health.backups.state)}</Badge>
+      </article>
+    </div>
+  </section>
+
   <section class="diagnostic-toolbar" aria-label="Diagnostic filters">
     <div class="diagnostic-toolbar-heading">
       <div><p class="eyebrow">EVENT LOG</p><h2>Filter activity</h2></div>
       <div class="diagnostic-toolbar-status">
-        <Badge tone={busy ? 'warning' : 'success'}>{busy ? 'Updating' : 'Live · 8s refresh'}</Badge>
+        <Badge tone={busy ? 'warning' : 'success'}>{busy ? 'Updating' : 'Live · 15s refresh'}</Badge>
         {#if hasFilters}<button class="quiet-button" type="button" onclick={clearFilters} disabled={busy}>Clear filters</button>{/if}
       </div>
     </div>
@@ -137,10 +231,26 @@
     <p class="fine-print">Retention: 14 days or 12,000 events. Auto-refresh pauses while this page is in the background.</p>
   </section>
 
+  {#if errorCount > 0}
+    <section class="diagnostic-recovery" aria-labelledby="diagnostic-recovery-title">
+      <p class="eyebrow">GUIDED RECOVERY</p>
+      <h2 id="diagnostic-recovery-title">Resolve the issue while preserving useful evidence</h2>
+      <ol>
+        <li>Open the newest error and inspect its structured details and stack trace. Keep the event number and any request or trace reference.</li>
+        <li>For job-feed failures, review the source permission status and health history, then run the source test before retrying the search.</li>
+        <li>For resume or document failures, keep the original file, check its format and size, and retry extraction only after correcting the issue.</li>
+      </ol>
+      <div class="diagnostic-recovery-actions">
+        <a class="secondary" href="/sources">Review source health</a>
+        <a class="secondary" href="/resumes">Open documents &amp; profile</a>
+      </div>
+    </section>
+  {/if}
+
   {#if notice}<p class="notice diagnostic-feedback" role="status"><Icon name="check_circle" size={17} />{notice}</p>{/if}
   {#if errorMessage}<p class="error diagnostic-feedback" role="alert"><Icon name="error" size={17} />{errorMessage}</p>{/if}
 
-  <section class="diagnostic-events" aria-label="Diagnostic events" aria-live="polite">
+  <section class="diagnostic-events" aria-label="Diagnostic events">
     {#if events.length}
       {#each [...events].reverse() as event (event.id)}
         <article class="diagnostic-event">
@@ -184,6 +294,11 @@
 </main>
 
 <style>
+  .diagnostic-recovery { display: grid; gap: .65rem; padding: 1rem 1.1rem; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); }
+  .diagnostic-recovery .eyebrow, .diagnostic-recovery h2, .diagnostic-recovery ol { margin: 0; }
+  .diagnostic-recovery h2 { font-size: 1rem; }
+  .diagnostic-recovery ol { display: grid; gap: .45rem; padding-left: 1.25rem; color: var(--mx-muted); font-size: .85rem; }
+  .diagnostic-recovery-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
   .diagnostics-page { display: grid; gap: 1.15rem; }
   .diagnostics-page :global(.ui-page-header) { margin-bottom: 0; }
   .diagnostics-page :global(.ui-page-description) { max-width: 720px; }

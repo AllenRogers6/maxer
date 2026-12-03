@@ -1,20 +1,21 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOwner, ownerExists } from './auth.js';
 import { getDatabase } from './db/index.js';
 import { clusterSourceKey } from './cluster.js';
 import { addManualJob, addSource, createApplication, updateApplication } from './jobs.js';
-import { deleteWorkspaceData, exportWorkspaceData } from './data-management.js';
+import { deleteWorkspaceData, exportWorkspaceData, recoverPendingWorkspaceDeletion } from './data-management.js';
 import { saveResumeDocument } from './resumes.js';
 import { addCustomBoard } from './custom-boards.js';
-import { addCustomFeed } from './custom-feeds.js';
+import { addCustomFeed, recordCustomFeedCheck } from './custom-feeds.js';
 import { addConnectedAccount } from './connected-accounts.js';
 import { createVault, encryptVaultArtifact, saveVaultCredential } from './vault.js';
 import { saveCredentialProviderLink } from './credential-providers.js';
 import { createApplicationSession } from './application-automation.js';
 import { syncStructuredResumeProfile } from './structured-resume.js';
+import { createWorkspacePersonalizationProfile, deleteWorkspacePersonalizationProfile } from './workspace-personalization.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 const originalClusterNodeId = process.env.MAXER_CLUSTER_NODE_ID;
@@ -42,6 +43,13 @@ function seedWorkspace(): void {
   const client = getDatabase().sqlite;
   const now = new Date().toISOString();
   client.prepare('INSERT INTO owners (id, password_hash, created_at) VALUES (1, ?, ?)').run('not-exported', now);
+  client.prepare(
+    'INSERT INTO achievement_library (id, owner_id, title, category, context, action, result, status, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(
+    'export-achievement-record', 'Reduced order-processing delays', 'work',
+    'During a busy seasonal period.', 'Reviewed the handoff process and updated the team checklist.',
+    'Reduced avoidable handoff mistakes.', 'reviewed', now, now
+  );
   client.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(now, now);
   client.prepare('INSERT INTO career_assessments (id, answers_json, interest_profile_json, matches_json, created_at) VALUES (?, ?, ?, ?, ?)')
     .run('export-career-assessment', JSON.stringify({ ratings: { r1: 5, i1: 4 } }), JSON.stringify({ R: 5, I: 4, A: 2, S: 2, E: 2, C: 3 }), JSON.stringify([{ soc: '15-1252', title: 'Software Developers', matchScore: 82 }]), now);
@@ -49,6 +57,16 @@ function seedWorkspace(): void {
     .run('15-1252.00', JSON.stringify(['requirements']), JSON.stringify({ 'Design software solutions': 'appealing' }), 'Compare apprenticeship routes.', now, now);
   client.prepare('INSERT INTO coming_up_items (id, owner_id, kind, title, description, scheduled_at, created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?, ?, ?)')
     .run('export-coming-up-item', 'personal_event', 'Call career counselor', 'Prepare questions about local training options.', new Date(Date.now() + 86400000).toISOString(), now, now);
+  client.prepare(`INSERT INTO networking_contacts
+    (id, owner_id, full_name, company, role, relationship_type, status, notes, created_at, updated_at)
+    VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run('export-networking-contact', 'Taylor Jordan', 'Example Systems', 'Recruiter', 'recruiter', 'connected', 'Met at a career event.', now, now);
+  client.prepare(`INSERT INTO networking_interactions
+    (id, owner_id, contact_id, kind, summary, occurred_at, created_at)
+    VALUES (?, 1, ?, ?, ?, ?, ?)`)
+    .run('export-networking-interaction', 'export-networking-contact', 'meeting', 'Discussed support openings.', now, now);
+  client.prepare('INSERT INTO calendar_feed_tokens (id, owner_id, token_hash, created_at) VALUES (?, 1, ?, ?)')
+    .run('export-calendar-token', 'a'.repeat(64), now);
   client.prepare('INSERT INTO career_learning_resources (id, owner_id, occupation_code, title, url, category, notes, created_at, updated_at, access) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run('export-learning-resource', '15-1252.00', 'TypeScript Handbook', 'https://www.typescriptlang.org/docs/', 'reference', 'Saved for portfolio learning.', now, now, 'free');
   client.prepare('INSERT INTO career_learning_recommendation_preferences (owner_id, occupation_code, resource_url, hidden_at) VALUES (1, ?, ?, ?)')
@@ -70,6 +88,13 @@ function seedWorkspace(): void {
     permissionBasis: 'terms_of_service',
     termsUrl: 'https://feeds.custom-export.com/terms',
     accessConfirmed: true
+  });
+  recordCustomFeedCheck(feed.id, {
+    checkedAt: now,
+    durationMs: 85,
+    jobCount: 4,
+    detectedFormat: 'json',
+    error: null
   });
   saveResumeDocument('export-resume.pdf', 'application/pdf', Buffer.from('%PDF-1.7\\n1 0 obj\\n<<>>\\nendobj\\n%%EOF\\n'));
   const confirmedProfile = {
@@ -149,6 +174,7 @@ function seedWorkspace(): void {
 describe('workspace data management', () => {
   it('exports workspace records without authentication or vault secrets', async () => {
     seedWorkspace();
+    const client = getDatabase().sqlite;
     const applicationRow = getDatabase().sqlite.prepare('SELECT id FROM applications LIMIT 1').get() as { id: string };
     getDatabase().sqlite.prepare('UPDATE applications SET interview_preparation_json = ?, offer_evaluation_json = ? WHERE id = ?')
       .run(
@@ -170,14 +196,50 @@ describe('workspace data management', () => {
     getDatabase().sqlite.prepare(
       'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
     ).run(reusableQuestionKey, reusableAnswerCiphertext, timestamp, timestamp, timestamp);
+    createWorkspacePersonalizationProfile({ name: 'Local support roles', description: 'Saved search strategy.' });
+    const deletedProfile = createWorkspacePersonalizationProfile({ name: 'Deleted sync profile' });
+    expect(deleteWorkspacePersonalizationProfile(deletedProfile.id)).toBe(true);
+
+    const skillEntry = client.prepare(
+      "SELECT id FROM resume_profile_entries WHERE section = 'skills' AND entry_type = 'skill' AND value = ?"
+    ).get('Microsoft Excel') as { id: string };
+    const evidenceEntry = client.prepare(
+      "SELECT id FROM resume_profile_entries WHERE entry_type = 'experience_bullet' LIMIT 1"
+    ).get() as { id: string };
+    client.prepare(
+      'INSERT INTO resume_profile_skill_assessments (skill_entry_id, proficiency_level, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(skillEntry.id, 'proficient', timestamp, timestamp, timestamp);
+    client.prepare(
+      'INSERT INTO resume_profile_skill_evidence (id, skill_entry_id, evidence_entry_id, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run('export-skill-evidence-link', skillEntry.id, evidenceEntry.id, timestamp, timestamp, timestamp);
+
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 33 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 39 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
     expect(JSON.stringify(result.data.career_assessments)).toContain('export-career-assessment');
     expect(result.data.career_workspaces).toHaveLength(1);
+    expect(result.data.achievement_library).toHaveLength(1);
+    expect(result.data.achievement_library![0]).toMatchObject({
+      id: 'export-achievement-record',
+      title: 'Reduced order-processing delays',
+      status: 'reviewed'
+    });
+    expect(result.data.networking_contacts).toHaveLength(1);
+    expect(result.data.networking_contacts![0]).toMatchObject({
+      id: 'export-networking-contact',
+      full_name: 'Taylor Jordan',
+      relationship_type: 'recruiter'
+    });
+    expect(result.data.networking_interactions).toHaveLength(1);
+    expect(result.data.networking_interactions![0]).toMatchObject({
+      id: 'export-networking-interaction',
+      contact_id: 'export-networking-contact',
+      kind: 'meeting'
+    });
+    expect(result.data.calendar_feed_tokens).toBeUndefined();
     expect(result.data.coming_up_items).toHaveLength(1);
     expect(result.data.coming_up_items![0]).toMatchObject({ id: 'export-coming-up-item', kind: 'personal_event', title: 'Call career counselor' });
     expect(result.data.job_decision_events).toHaveLength(1);
@@ -195,6 +257,10 @@ describe('workspace data management', () => {
     expect(result.data.user_plugins).toHaveLength(0);
     expect(result.data.user_plugin_storage).toHaveLength(0);
     expect(result.data.search_presets).toHaveLength(0);
+    expect(result.data.workspace_personalization_profiles).toHaveLength(1);
+    expect(result.data.workspace_sync_imports).toHaveLength(0);
+    expect(result.data.workspace_sync_profile_deletions).toHaveLength(1);
+    expect(result.data.workspace_sync_profile_deletions![0]).toMatchObject({ profile_id: deletedProfile.id });
     expect(result.data.search_activity).toHaveLength(0);
     expect(result.data.notifications).toHaveLength(2);
     expect(result.data.progress_events).toHaveLength(4);
@@ -210,6 +276,8 @@ describe('workspace data management', () => {
     expect(result.data.credential_provider_links).toHaveLength(1);
     expect(JSON.stringify(result.data.credential_provider_links)).not.toContain('password');
     expect(result.data.custom_feeds).toHaveLength(1);
+    expect(result.data.custom_feed_health_events).toHaveLength(1);
+    expect(result.data.custom_feed_health_events![0]).toMatchObject({ status: 'success', duration_ms: 85, job_count: 4, detected_format: 'json' });
     expect(result.data.custom_feed_job_records).toHaveLength(1);
     expect(result.data.source_configurations).toHaveLength(3);
     expect(result.data.source_access_policies).toHaveLength(3);
@@ -240,6 +308,17 @@ describe('workspace data management', () => {
     const savedResumeDesigns = result.data.resume_builder_designs ?? [];
     expect(savedResumeDesigns).toHaveLength(1);
     expect(savedResumeDesigns[0]).toMatchObject({ id: 'export-resume-builder-design', name: 'Saved export design', version: 1 });
+    expect(result.data.resume_profile_skill_assessments).toMatchObject([{
+      skill_entry_id: skillEntry.id,
+      proficiency_level: 'proficient',
+      confirmed_at: timestamp
+    }]);
+    expect(result.data.resume_profile_skill_evidence).toMatchObject([{
+      id: 'export-skill-evidence-link',
+      skill_entry_id: skillEntry.id,
+      evidence_entry_id: evidenceEntry.id,
+      confirmed_at: timestamp
+    }]);
     const resumeProfileEntries = result.data.resume_profile_entries ?? [];
     expect(resumeProfileEntries.length).toBeGreaterThan(0);
     expect(resumeProfileEntries.some((entry) => (entry as { entry_type?: string }).entry_type === 'experience_bullet')).toBe(true);
@@ -305,8 +384,119 @@ describe('workspace data management', () => {
     );
   });
 
+  it('restores resume and plugin files when the workspace deletion transaction rolls back', async () => {
+    seedWorkspace();
+    const pluginDirectory = join(testDirectory!, 'plugins', '123e4567-e89b-12d3-a456-426614174010');
+    mkdirSync(pluginDirectory, { recursive: true });
+    const pluginFile = join(pluginDirectory, 'plugin.js');
+    writeFileSync(pluginFile, 'Maxer.on("jobs.decorate", () => ({}));');
+
+    const client = getDatabase().sqlite;
+    const resume = client.prepare('SELECT storage_key AS storageKey FROM resume_documents LIMIT 1').get() as { storageKey: string };
+    const resumeFile = join(testDirectory!, 'resumes', resume.storageKey);
+    expect(existsSync(resumeFile)).toBe(true);
+
+    client.exec(`
+      CREATE TRIGGER reject_workspace_resume_delete
+      BEFORE DELETE ON resume_documents
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated workspace deletion failure');
+      END;
+    `);
+    try {
+      await expect(deleteWorkspaceData()).rejects.toThrow(/simulated workspace deletion failure/i);
+    } finally {
+      client.exec('DROP TRIGGER IF EXISTS reject_workspace_resume_delete');
+    }
+
+    expect(existsSync(pluginFile)).toBe(true);
+    expect(existsSync(resumeFile)).toBe(true);
+    expect(client.prepare('SELECT COUNT(*) AS count FROM resume_documents').get()).toMatchObject({ count: 1 });
+    expect(client.prepare('SELECT COUNT(*) AS count FROM owners').get()).toMatchObject({ count: 1 });
+    expect(client.prepare('SELECT COUNT(*) AS count FROM workspace_deletion_intents').get()).toMatchObject({ count: 0 });
+  });
+
+  it('restores an uncommitted workspace deletion stage on startup recovery', () => {
+    const id = '123e4567-e89b-12d3-a456-426614174011';
+    const stage = join(testDirectory!, '.maxer-workspace-delete-' + id);
+    const stagedPlugins = join(stage, 'plugins');
+    mkdirSync(stagedPlugins, { recursive: true });
+    writeFileSync(join(stage, 'intent.json'), JSON.stringify({
+      version: 1,
+      id,
+      directories: ['plugins', 'resumes']
+    }));
+    writeFileSync(join(stagedPlugins, 'plugin.js'), 'restore this package');
+
+    recoverPendingWorkspaceDeletion();
+
+    expect(existsSync(join(testDirectory!, 'plugins', 'plugin.js'))).toBe(true);
+    expect(existsSync(stage)).toBe(false);
+  });
+
+  it('finishes cleanup for a committed workspace deletion stage on startup recovery', () => {
+    const id = '123e4567-e89b-12d3-a456-426614174012';
+    const stage = join(testDirectory!, '.maxer-workspace-delete-' + id);
+    const stagedPlugins = join(stage, 'plugins');
+    mkdirSync(stagedPlugins, { recursive: true });
+    writeFileSync(join(stage, 'intent.json'), JSON.stringify({
+      version: 1,
+      id,
+      directories: ['plugins', 'resumes']
+    }));
+    writeFileSync(join(stagedPlugins, 'plugin.js'), 'delete this package');
+    getDatabase().sqlite.prepare(
+      'INSERT INTO workspace_deletion_intents (id, created_at) VALUES (?, ?)'
+    ).run(id, new Date().toISOString());
+
+    recoverPendingWorkspaceDeletion();
+
+    expect(existsSync(stage)).toBe(false);
+    expect(existsSync(join(testDirectory!, 'plugins'))).toBe(false);
+    expect(getDatabase().sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM workspace_deletion_intents WHERE id = ?'
+    ).get(id)).toMatchObject({ count: 0 });
+  });
+
+  it('finishes committed cleanup when the journal file was already removed', () => {
+    const id = '123e4567-e89b-12d3-a456-426614174013';
+    const stage = join(testDirectory!, '.maxer-workspace-delete-' + id);
+    const stagedPlugins = join(stage, 'plugins');
+    mkdirSync(stagedPlugins, { recursive: true });
+    writeFileSync(join(stagedPlugins, 'plugin.js'), 'committed cleanup without journal file');
+    getDatabase().sqlite.prepare(
+      'INSERT INTO workspace_deletion_intents (id, created_at) VALUES (?, ?)'
+    ).run(id, new Date().toISOString());
+
+    recoverPendingWorkspaceDeletion();
+
+    expect(existsSync(stage)).toBe(false);
+    expect(existsSync(join(testDirectory!, 'plugins'))).toBe(false);
+    expect(getDatabase().sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM workspace_deletion_intents WHERE id = ?'
+    ).get(id)).toMatchObject({ count: 0 });
+  });
+
   it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {
     seedWorkspace();
+    const client = getDatabase().sqlite;
+    const skillEntry = client.prepare(
+      "SELECT id FROM resume_profile_entries WHERE section = 'skills' AND entry_type = 'skill' AND value = ?"
+    ).get('Microsoft Excel') as { id: string };
+    const evidenceEntry = client.prepare(
+      "SELECT id FROM resume_profile_entries WHERE entry_type = 'experience_bullet' LIMIT 1"
+    ).get() as { id: string };
+    const nowForSkillEvidence = new Date().toISOString();
+    client.prepare(
+      'INSERT INTO resume_profile_skill_assessments (skill_entry_id, proficiency_level, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(skillEntry.id, 'working', nowForSkillEvidence, nowForSkillEvidence, nowForSkillEvidence);
+    client.prepare(
+      'INSERT INTO resume_profile_skill_evidence (id, skill_entry_id, evidence_entry_id, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run('delete-skill-evidence-link', skillEntry.id, evidenceEntry.id, nowForSkillEvidence, nowForSkillEvidence, nowForSkillEvidence);
+    createWorkspacePersonalizationProfile({ name: 'Delete this personalization profile' });
+    const installedPluginPath = join(testDirectory!, 'plugins', '123e4567-e89b-12d3-a456-426614174010');
+    mkdirSync(installedPluginPath, { recursive: true });
+    writeFileSync(join(installedPluginPath, 'plugin.js'), 'Maxer.on("jobs.decorate", () => ({}));');
     await createVault('data deletion test master password');
     const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
     saveVaultCredential(account.id, 'Delete-this-vault-password');
@@ -317,7 +507,6 @@ describe('workspace data management', () => {
       reusableAnswerCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + reusableQuestionKey, reusableAnswerBytes);
     } finally { reusableAnswerBytes.fill(0); }
     const now = new Date().toISOString();
-    const client = getDatabase().sqlite;
     client.prepare(
       'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
     ).run(reusableQuestionKey, reusableAnswerCiphertext, now, now, now);
@@ -326,10 +515,18 @@ describe('workspace data management', () => {
     const migrationsBefore = client.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
     const result = await deleteWorkspaceData();
 
+    expect(result.cleanupPending).toBe(false);
     expect(result.deletedCounts.owners).toBe(1);
     expect(result.deletedCounts.career_assessments).toBe(1);
     expect(result.deletedCounts.coming_up_items).toBe(1);
     expect(result.deletedCounts.career_workspaces).toBe(1);
+    expect(result.deletedCounts.achievement_library).toBe(1);
+    expect(result.deletedCounts.networking_interactions).toBe(1);
+    expect(result.deletedCounts.networking_contacts).toBe(1);
+    expect(result.deletedCounts.calendar_feed_tokens).toBe(1);
+    expect(result.deletedCounts.workspace_personalization_profiles).toBe(1);
+    expect(result.deletedCounts.workspace_sync_imports).toBe(0);
+    expect(result.deletedCounts.workspace_sync_profile_deletions).toBe(0);
     expect(result.deletedCounts.career_learning_resources).toBe(1);
     expect(result.deletedCounts.career_learning_recommendation_preferences).toBe(1);
     expect(result.deletedCounts.custom_boards).toBe(1);
@@ -339,11 +536,14 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.application_answer_library).toBe(1);
     expect(result.deletedCounts.vault_config).toBe(1);
     expect(result.deletedCounts.custom_feeds).toBe(1);
+    expect(result.deletedCounts.custom_feed_health_events).toBe(1);
     expect(result.deletedCounts.custom_feed_job_records).toBe(1);
     expect(result.deletedCounts.resume_documents).toBe(1);
     expect(result.deletedCounts.resume_builder_documents).toBe(1);
     expect(result.deletedCounts.resume_builder_designs).toBe(1);
     expect(result.deletedCounts.resume_profile_entries).toBeGreaterThan(0);
+    expect(result.deletedCounts.resume_profile_skill_assessments).toBe(1);
+    expect(result.deletedCounts.resume_profile_skill_evidence).toBe(1);
     expect(result.deletedCounts.cover_letters).toBe(1);
     expect(result.deletedCounts.resume_tailoring_revisions).toBe(1);
     expect(result.deletedCounts.cover_letter_revisions).toBe(1);
@@ -360,6 +560,7 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.source_access_defaults).toBe(4);
     expect(result.deletedCounts.progress_goal_completions).toBe(0);
     expect(result.deletedCounts.user_plugins).toBe(0);
+    expect(existsSync(join(testDirectory!, 'plugins'))).toBe(false);
     expect(result.deletedCounts.user_plugin_storage).toBe(0);
     expect(result.deletedCounts.search_presets).toBe(0);
     expect(result.deletedCounts.search_activity).toBe(0);
@@ -368,7 +569,7 @@ describe('workspace data management', () => {
     expect(ownerExists()).toBe(false);
 
     for (const table of [
-      'owners', 'sessions', 'preferences', 'career_assessments', 'coming_up_items', 'career_workspaces', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'workspace_personalization_profiles', 'workspace_sync_imports', 'workspace_sync_profile_deletions', 'workspace_deletion_intents', 'career_assessments', 'coming_up_items', 'networking_interactions', 'networking_contacts', 'calendar_feed_tokens', 'career_workspaces', 'achievement_library', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feed_health_events', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_decision_events', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_documents', 'application_submission_runs', 'application_submission_email_evidence', 'application_reply_proposals', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_builder_documents', 'resume_builder_designs', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'

@@ -1,5 +1,4 @@
-import { getDatabase } from './db/index.js';
-import { getSourceAccessPolicy, saveSourceAccessPolicy } from './source-access.js';
+import { getSourceAccessPolicies, saveSourceAccessPolicy } from './source-access.js';
 import { getSourceAdapter } from './source-adapters.js';
 import type { SourcePermissionBasis } from './source-adapter.js';
 
@@ -22,7 +21,7 @@ export function approveSourcePoliciesInBulk(entries: BulkSourceApproval[]): {
   const ids = new Set<string>();
   const failed: Array<{ sourceId: string; error: string }> = [];
   let approved = 0;
-  const client = getDatabase().sqlite;
+  const currentPolicies = getSourceAccessPolicies(entries.map((entry) => entry.sourceId));
 
   for (const entry of entries) {
     if (ids.has(entry.sourceId)) {
@@ -31,11 +30,9 @@ export function approveSourcePoliciesInBulk(entries: BulkSourceApproval[]): {
     }
     ids.add(entry.sourceId);
     try {
-      const source = client.prepare('SELECT id, kind FROM source_configurations WHERE id = ?').get(entry.sourceId) as { id: string; kind: string } | undefined;
-      if (!source) throw new Error('Source configuration was not found.');
-      const adapter = getSourceAdapter(source.kind as Parameters<typeof getSourceAdapter>[0]);
-      const current = getSourceAccessPolicy(source.id);
-      if (!current) throw new Error('Source access policy could not be initialized.');
+      const current = currentPolicies[entry.sourceId];
+      if (!current) throw new Error('Source configuration or access policy was not found.');
+      const adapter = getSourceAdapter(current.sourceKind);
       const approvalDays = Math.max(1, Math.min(730, Math.floor(entry.approvalDays ?? 90)));
       const requestsPerMinute = Math.max(1, Math.min(current.requestsPerMinute, Math.floor(entry.requestsPerMinute ?? current.requestsPerMinute)));
       const maxPages = Math.max(1, Math.min(current.maxPages, Math.floor(entry.maxPages ?? current.maxPages)));
@@ -45,7 +42,7 @@ export function approveSourcePoliciesInBulk(entries: BulkSourceApproval[]): {
         permissionBasis: entry.permissionBasis,
         evidenceUrl: entry.evidenceUrl
       }));
-      saveSourceAccessPolicy(source.id, {
+      saveSourceAccessPolicy(current.sourceConfigurationId, {
         status: 'approved',
         evidenceUrl: entry.evidenceUrl,
         termsUrl: entry.termsUrl ?? entry.evidenceUrl,

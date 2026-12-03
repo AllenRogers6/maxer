@@ -1,4 +1,4 @@
-import { appendFileSync, chmodSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getDataDirectory, getDatabase } from './db/index.js';
 
@@ -65,6 +65,7 @@ const LONG_SECRET_RE = /\b[A-Za-z0-9_./+-]{40,}\b/g;
 const QUOTED_VALUE_RE = /(["'])[^"'\r\n]{2,160}\1/g;
 const memory: DiagnosticEvent[] = [];
 let memoryId = 0;
+let fallbackLoadedPath = '';
 let cleanupCounter = 0;
 let processHooksInstalled = false;
 
@@ -311,7 +312,58 @@ function appendFallbackDiagnostic(event: DiagnosticEvent): void {
   }
 }
 
+function ensureFallbackDiagnosticsLoaded(): void {
+  const file = join(getDataDirectory(), 'diagnostics-fallback.ndjson');
+  if (fallbackLoadedPath === file) return;
+  fallbackLoadedPath = file;
+  try {
+    const info = statSync(file);
+    if (!info.isFile() || info.size > MAX_FALLBACK_FILE_BYTES) return;
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).slice(-MAX_MEMORY_EVENTS);
+    const recovered: DiagnosticEvent[] = [];
+    for (const line of lines) {
+      try {
+        const value: unknown = JSON.parse(line);
+        if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+        const item = value as Record<string, unknown>;
+        if (!Number.isSafeInteger(item.id) || Number(item.id) < 1_000_000_000 ||
+          typeof item.occurredAt !== 'string' || !Number.isFinite(Date.parse(item.occurredAt)) ||
+          !['debug', 'info', 'warn', 'error', 'fatal'].includes(String(item.level)) ||
+          typeof item.scope !== 'string' || typeof item.event !== 'string' ||
+          typeof item.message !== 'string') continue;
+        const details = sanitizeDiagnosticDetails(item.details);
+        recovered.push({
+          id: Number(item.id),
+          occurredAt: item.occurredAt,
+          level: item.level as DiagnosticLevel,
+          scope: safeEventName(item.scope),
+          event: safeEventName(item.event),
+          message: sanitizeDiagnosticText(item.message, MAX_MESSAGE_LENGTH),
+          stack: typeof item.stack === 'string' ? sanitizeDiagnosticStack(item.stack) : null,
+          details: details && typeof details === 'object' && !Array.isArray(details)
+            ? details as Record<string, unknown>
+            : {},
+          traceId: typeof item.traceId === 'string' && /^[a-f0-9-]{16,64}$/i.test(item.traceId) ? item.traceId : null,
+          requestId: typeof item.requestId === 'string' && /^[a-f0-9-]{16,64}$/i.test(item.requestId) ? item.requestId : null,
+          durationMs: typeof item.durationMs === 'number' && Number.isFinite(item.durationMs)
+            ? Math.max(0, Math.min(600000, Math.round(item.durationMs)))
+            : null
+        });
+      } catch {
+        // Skip malformed lines without preventing recovery of later events.
+      }
+    }
+    for (const event of recovered) {
+      pushMemory(event);
+      memoryId = Math.max(memoryId, event.id - 1_000_000_000);
+    }
+  } catch {
+    // A missing or inaccessible fallback file is not a diagnostics failure.
+  }
+}
+
 export function recordDiagnostic(input: DiagnosticInput): DiagnosticEvent {
+  ensureFallbackDiagnosticsLoaded();
   const level = input.level ?? 'info';
   const message = sanitizeDiagnosticText(input.message ?? '', MAX_MESSAGE_LENGTH);
   const stack = sanitizeDiagnosticStack(input.stack);
@@ -378,6 +430,7 @@ export function listDiagnosticEvents(options: {
   level?: DiagnosticLevel;
   scope?: string;
 } = {}): DiagnosticEvent[] {
+  ensureFallbackDiagnosticsLoaded();
   const after = Math.max(0, Math.floor(options.after ?? 0));
   const limit = Math.max(1, Math.min(500, Math.floor(options.limit ?? 200)));
   try {
@@ -390,7 +443,7 @@ export function listDiagnosticEvents(options: {
       'SELECT id,occurred_at AS occurredAt,level,scope,event,message,stack,details_json AS detailsJson,trace_id AS traceId,request_id AS requestId,duration_ms AS durationMs FROM diagnostic_events WHERE ' +
       clauses.join(' AND ') + ' ORDER BY id DESC LIMIT ?'
     ).all(...values, limit) as Array<Record<string, unknown>>;
-    const persisted = rows.reverse().map((row) => {
+    const persisted = rows.toReversed().map((row) => {
       let details: Record<string, unknown> = {};
       try {
         const parsed: unknown = JSON.parse(String(row.detailsJson ?? '{}'));
@@ -422,6 +475,7 @@ export function listDiagnosticEvents(options: {
 }
 
 export function clearDiagnosticEvents(scope?: string): void {
+  ensureFallbackDiagnosticsLoaded();
   try {
     const client = getDatabase().sqlite;
     if (scope) client.prepare('DELETE FROM diagnostic_events WHERE scope = ?').run(safeEventName(scope));
@@ -429,9 +483,36 @@ export function clearDiagnosticEvents(scope?: string): void {
   } catch {
     // The in-memory ring buffer is still cleared below.
   }
-  if (!scope) {
-    try { writeFileSync(join(getDataDirectory(), 'diagnostics-fallback.ndjson'), '', { mode: 0o600 }); }
-    catch { /* The fallback file may not exist or the data directory may be unavailable. */ }
+  const fallbackPath = join(getDataDirectory(), 'diagnostics-fallback.ndjson');
+  try {
+    if (!scope) {
+      writeFileSync(fallbackPath, '', { mode: 0o600 });
+    } else {
+      let fallback = '';
+      try {
+        if (statSync(fallbackPath).size <= MAX_FALLBACK_FILE_BYTES) {
+          fallback = readFileSync(fallbackPath, 'utf8');
+        }
+      } catch {
+        // A missing or unreadable fallback file has nothing safely removable.
+      }
+      const normalized = safeEventName(scope);
+      const retained = fallback.split(/\r?\n/).filter((line) => {
+        if (!line) return false;
+        try {
+          const parsed: unknown = JSON.parse(line);
+          return !parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
+            typeof (parsed as { scope?: unknown }).scope !== 'string' ||
+            safeEventName((parsed as { scope: string }).scope) !== normalized;
+        } catch {
+          return true;
+        }
+      });
+      writeFileSync(fallbackPath, retained.length ? retained.join('\n') + '\n' : '', { mode: 0o600 });
+    }
+    try { chmodSync(fallbackPath, 0o600); } catch { /* POSIX permissions are unavailable on Windows. */ }
+  } catch {
+    // Keep diagnostics clearing best-effort if fallback storage is unavailable.
   }
   if (scope) {
     const normalized = safeEventName(scope);
@@ -443,29 +524,56 @@ export function clearDiagnosticEvents(scope?: string): void {
   }
 }
 
-export function getDiagnosticSummary(): {
+export function getDiagnosticSummary(options: {
+  level?: DiagnosticLevel;
+  scope?: string;
+} = {}): {
   total: number;
   byLevel: Record<DiagnosticLevel, number>;
   byScope: Record<string, number>;
   latestAt: string | null;
 } {
+  ensureFallbackDiagnosticsLoaded();
   const byLevel: Record<DiagnosticLevel, number> = { debug: 0, info: 0, warn: 0, error: 0, fatal: 0 };
   const byScope: Record<string, number> = {};
+  const matches = (event: DiagnosticEvent) =>
+    (!options.level || event.level === options.level) &&
+    (!options.scope || event.scope === options.scope);
   try {
     const client = getDatabase().sqlite;
-    const total = client.prepare('SELECT COUNT(*) AS count FROM diagnostic_events').get() as { count: number };
-    const levels = client.prepare('SELECT level, COUNT(*) AS count FROM diagnostic_events GROUP BY level').all() as Array<{ level: DiagnosticLevel; count: number }>;
-    const scopes = client.prepare('SELECT scope, COUNT(*) AS count FROM diagnostic_events GROUP BY scope').all() as Array<{ scope: string; count: number }>;
-    const latest = client.prepare('SELECT MAX(occurred_at) AS latestAt FROM diagnostic_events').get() as { latestAt: string | null };
+    const clauses: string[] = [];
+    const values: string[] = [];
+    if (options.level) { clauses.push('level = ?'); values.push(options.level); }
+    if (options.scope) { clauses.push('scope = ?'); values.push(options.scope); }
+    const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';
+    const total = client.prepare('SELECT COUNT(*) AS count FROM diagnostic_events' + where)
+      .get(...values) as { count: number };
+    const levels = client.prepare('SELECT level, COUNT(*) AS count FROM diagnostic_events' + where + ' GROUP BY level')
+      .all(...values) as Array<{ level: DiagnosticLevel; count: number }>;
+    const scopes = client.prepare('SELECT scope, COUNT(*) AS count FROM diagnostic_events' + where + ' GROUP BY scope')
+      .all(...values) as Array<{ scope: string; count: number }>;
+    const latest = client.prepare('SELECT MAX(occurred_at) AS latestAt FROM diagnostic_events' + where)
+      .get(...values) as { latestAt: string | null };
     for (const item of levels) byLevel[item.level] = item.count;
     for (const item of scopes) byScope[item.scope] = item.count;
-    return { total: total.count, byLevel, byScope, latestAt: latest.latestAt };
-  } catch {
-    for (const event of memory) {
+
+    const fallback = memory.filter((event) => event.id >= 1_000_000_000 && matches(event));
+    for (const event of fallback) {
       byLevel[event.level] += 1;
       byScope[event.scope] = (byScope[event.scope] ?? 0) + 1;
     }
-    return { total: memory.length, byLevel, byScope, latestAt: memory.at(-1)?.occurredAt ?? null };
+    const fallbackLatest = fallback.map((event) => event.occurredAt).toSorted().at(-1) ?? null;
+    const latestAt = fallbackLatest && (!latest.latestAt || fallbackLatest > latest.latestAt)
+      ? fallbackLatest
+      : latest.latestAt;
+    return { total: total.count + fallback.length, byLevel, byScope, latestAt };
+  } catch {
+    const events = memory.filter(matches);
+    for (const event of events) {
+      byLevel[event.level] += 1;
+      byScope[event.scope] = (byScope[event.scope] ?? 0) + 1;
+    }
+    return { total: events.length, byLevel, byScope, latestAt: events.map((event) => event.occurredAt).toSorted().at(-1) ?? null };
   }
 }
 
@@ -581,7 +689,7 @@ export function summarizeConsoleError(args: readonly unknown[]): SafeConsoleErro
   }
 
   if (!candidate) {
-    for (const line of [...lines].reverse()) {
+    for (const line of lines.toReversed()) {
       const stripped = line.replace(/^.*(?:Internal server error|Error when evaluating SSR module)\s*:\s*/i, '');
       if (SAFE_EXCEPTION_MESSAGES.some((pattern) => pattern.test(stripped))) {
         candidate = stripped;

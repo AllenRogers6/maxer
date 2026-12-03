@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { createHash } from 'node:crypto';
 import type { BrowserLocator, BrowserPage } from '../browser-driver.js';
 

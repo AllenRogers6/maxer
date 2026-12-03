@@ -6,6 +6,8 @@ Treat every backup as sensitive. A database backup may contain owner records, se
 
 The backup command creates a random, owner-only temporary SQLite snapshot beside the destination, re-encrypts it with the database key, verifies it, and then publishes the encrypted file. The temporary snapshot is plaintext only during this conversion and is removed on normal completion; an abrupt process or system failure can leave an orphaned temporary file. Keep the destination directory on encrypted storage and inspect it for hidden `*.tmp` files after an interrupted backup. Unlinking a temporary file is not guaranteed secure erasure.
 
+After a successful database backup, the desktop and portable/server backup script also writes `last-successful-backup.json` in the local Maxer data directory. Diagnostics uses this private local record to display the last successful backup time, filename, and recorded size. It checks whether that same external path still contains a regular file of the recorded size and, when recorded, whether the OS-wrapped key sidecar is present. This is status metadata, not a backup copy: it does not hash the full backup, continuously inspect its contents, prove that a restore will succeed, or discover backups that were created or moved outside that Maxer installation. Moving or renaming an external backup causes the status check to report it missing. The user still chooses the destination and is responsible for protecting the backup and its key material.
+
 ## Database backup
 
 ### Electron desktop
@@ -27,6 +29,8 @@ MAXER_DATA_DIR="$HOME/.local/share/maxer-restore" Maxer --db-restore /absolute/p
 ```
 
 The matching `.key.enc` sidecar must be next to the database backup. Restore refuses to overwrite an existing database or key file. Start Maxer afterwards using the same `MAXER_DATA_DIR`.
+
+A database backup/sidecar pair is bound to its original OS keyring. For a complete cross-device migration, use [portable encrypted workspace transfer](workspace-migration.md): run `maxer --workspace-export /path/to/new-transfer-folder` on Linux (or the Maxer executable on macOS/Windows), then `MAXER_DATA_DIR=/path/to/empty-destination maxer --workspace-import /path/to/transfer-folder` on the destination. The transfer prompts for a separate passphrase, includes the database, resume files, plugin packages, and desktop preferences, and re-keys the database to the destination OS-backed key. It refuses to overwrite a non-empty destination.
 
 ### Portable/server deployment
 
@@ -86,7 +90,7 @@ To restore a vault backup, use a fresh workspace whose vault has not already bee
 
 The ordinary JSON workspace export deliberately omits `application_answer_library`: detached ciphertext cannot be decrypted without the matching Vault data key, and screening answers must never be exported as plaintext. Use the encrypted Vault archive to transfer reusable answers to another empty workspace. The Vault-only archive does not include application-specific `application_answer_drafts`, which remain tied to their application IDs; preserve those with a full encrypted database backup and its database key.
 
-Workspace JSON export format version 32 and later includes `career_learning_resources`, `career_learning_recommendation_preferences`, and `application_submission_documents`. Version 33 adds the append-only `job_decision_events` history, including each selected decision and its optional reason. This preserves saved links, user notes, access classifications, hidden-resource choices, and per-submission document fingerprints and provenance metadata, plus application-linked interview rounds, practice answers, STAR stories, preparation checklists, entered offer terms, offer comparison inputs, user priority ratings, and Coming Up planner entries. Planner entries are ordinary workspace data; encrypted Vault contents and screening answers remain excluded. Submission records contain hashes and document metadata only; exported file contents are not duplicated, and Vault contents or screening answers remain excluded.
+Workspace JSON export format version 32 and later includes `career_learning_resources`, `career_learning_recommendation_preferences`, and `application_submission_documents`. Version 33 adds the append-only `job_decision_events` history, including each selected decision and its optional reason. This preserves saved links, user notes, access classifications, hidden-resource choices, and per-submission document fingerprints and provenance metadata, plus application-linked interview rounds, practice answers, STAR stories, preparation checklists, entered offer terms, offer comparison inputs, user priority ratings, and Coming Up planner entries. Planner entries are ordinary workspace data; encrypted Vault contents and screening answers remain excluded. Version 38 adds saved workspace personalization profiles, encrypted sync import receipts, and cross-device profile deletion tombstones; version 39 adds self-assessed resume skill levels and user-selected links from skills to their supporting experience bullets or project records. These are profile data, not credentials or independent verification results. Workspace exports still exclude sync passphrases, encryption keys, and bearer credentials. Submission records contain hashes and document metadata only; exported file contents are not duplicated, and Vault contents or screening answers remain excluded.
 
 A database backup already contains the encrypted vault rows and can be restored as a whole. The separate encrypted vault export is useful when transferring the vault into a different, otherwise-empty workspace.
 
@@ -98,7 +102,15 @@ Keep each node's encrypted vault backup and resume directory with that node's pr
 
 ## Verify
 
-Run:
+To validate a specific encrypted database backup without changing the active workspace, supply its matching database key and run:
+
+```bash
+MAXER_DATABASE_KEY="$MAXER_DATABASE_KEY" npm run db:verify -- /safe-backups/maxer.sqlite
+```
+
+The command restores the selected file into a newly created, private temporary data directory, checks SQLite integrity, foreign-key consistency, and required Maxer tables, then removes the temporary restore. It does not overwrite the active database or modify the source backup. This verifies the database backup can be restored with the supplied key; it does not include external resume files, prove that the OS keychain can unwrap a sidecar on another device, or replace launching the restored workspace and checking its application data. It requires an explicit path and does not scan or inventory arbitrary backup locations.
+
+Run the automated rehearsal:
 
 ```bash
 npm run test:backup-restore

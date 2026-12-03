@@ -23,11 +23,29 @@ interface InterviewStarStory {
   action: string;
   result: string;
   relatedRequirement: string;
+  achievementId: string | null;
+}
+
+interface InterviewAnswerSelfReview {
+  roleRelevance: number | null;
+  specificity: number | null;
+  clarity: number | null;
+  confidence: number | null;
+  notes: string;
 }
 
 interface InterviewQuestionAnswer {
   answer: string;
   practiced: boolean;
+  selfReview: InterviewAnswerSelfReview;
+}
+
+interface InterviewDebrief {
+  overallImpression: string;
+  strongestMoment: string;
+  challengingQuestions: string;
+  improvements: string;
+  followUpActions: string;
 }
 
 interface InterviewPreparationChecklist {
@@ -46,6 +64,7 @@ export interface InterviewPreparation {
   questionsToAsk: string[];
   starStories: InterviewStarStory[];
   checklist: InterviewPreparationChecklist;
+  debrief: InterviewDebrief;
   notes: string;
 }
 
@@ -108,6 +127,7 @@ function createEmptyInterviewPreparation(): InterviewPreparation {
     questionsToAsk: [],
     starStories: [],
     checklist: { ...EMPTY_INTERVIEW_CHECKLIST },
+    debrief: { overallImpression: '', strongestMoment: '', challengingQuestions: '', improvements: '', followUpActions: '' },
     notes: ''
   };
 }
@@ -156,8 +176,13 @@ function parseStarStory(value: unknown, index: number): InterviewStarStory | nul
     task: boundedString(item.task, 2000),
     action: boundedString(item.action, 4000),
     result: boundedString(item.result, 3000),
-    relatedRequirement: boundedString(item.relatedRequirement, 240)
+    relatedRequirement: boundedString(item.relatedRequirement, 240),
+    achievementId: /^[0-9a-f-]{36}$/i.test(String(item.achievementId ?? '')) ? String(item.achievementId) : null
   };
+}
+
+function parseReviewRating(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 5 ? value : null;
 }
 
 export function parseInterviewPreparation(value: string | null | undefined): InterviewPreparation {
@@ -178,7 +203,20 @@ export function parseInterviewPreparation(value: string | null | undefined): Int
     for (const [key, answerValue] of Object.entries(source.answers as Record<string, unknown>).slice(0, 24)) {
       if (!/^[a-f0-9]{16}$/.test(key) || !answerValue || typeof answerValue !== 'object' || Array.isArray(answerValue)) continue;
       const item = answerValue as Record<string, unknown>;
-      answers[key] = { answer: boundedString(item.answer, 5000), practiced: item.practiced === true };
+      const reviewSource = item.selfReview && typeof item.selfReview === 'object' && !Array.isArray(item.selfReview)
+        ? item.selfReview as Record<string, unknown>
+        : {};
+      answers[key] = {
+        answer: boundedString(item.answer, 5000),
+        practiced: item.practiced === true,
+        selfReview: {
+          roleRelevance: parseReviewRating(reviewSource.roleRelevance),
+          specificity: parseReviewRating(reviewSource.specificity),
+          clarity: parseReviewRating(reviewSource.clarity),
+          confidence: parseReviewRating(reviewSource.confidence),
+          notes: boundedString(reviewSource.notes, 1000)
+        }
+      };
     }
   }
   const checklistSource = source.checklist && typeof source.checklist === 'object' && !Array.isArray(source.checklist)
@@ -193,6 +231,9 @@ export function parseInterviewPreparation(value: string | null | undefined): Int
     confirmedInterviewDetails: checklistSource.confirmedInterviewDetails === true,
     testedTravelOrTechnology: checklistSource.testedTravelOrTechnology === true
   };
+  const debriefSource = source.debrief && typeof source.debrief === 'object' && !Array.isArray(source.debrief)
+    ? source.debrief as Record<string, unknown>
+    : {};
 
   return {
     rounds,
@@ -202,6 +243,13 @@ export function parseInterviewPreparation(value: string | null | undefined): Int
       ? source.starStories.slice(0, 8).map(parseStarStory).filter((item): item is InterviewStarStory => item !== null)
       : [],
     checklist,
+    debrief: {
+      overallImpression: boundedString(debriefSource.overallImpression, 1500),
+      strongestMoment: boundedString(debriefSource.strongestMoment, 1500),
+      challengingQuestions: boundedString(debriefSource.challengingQuestions, 1500),
+      improvements: boundedString(debriefSource.improvements, 1500),
+      followUpActions: boundedString(debriefSource.followUpActions, 1500)
+    },
     notes: boundedString(source.notes, 5000)
   };
 }
@@ -231,6 +279,18 @@ export function buildInterviewQuestionSuggestions(input: {
     {
       prompt: 'Describe a time you handled competing priorities. How did you decide what to do first, and what was the result?',
       source: 'Behavioral'
+    },
+    {
+      prompt: 'Tell me about a mistake or setback. What did you learn, and what did you change afterward?',
+      source: 'Learning and accountability'
+    },
+    {
+      prompt: 'Describe a time you received difficult feedback. How did you respond and apply it?',
+      source: 'Coachability'
+    },
+    {
+      prompt: 'How do you approach learning an unfamiliar tool, process, or responsibility?',
+      source: 'Adaptability'
     }
   ];
 
@@ -260,7 +320,7 @@ export function buildInterviewQuestionSuggestions(input: {
     if (seen.has(id)) return [];
     seen.add(id);
     return [{ id, prompt, source: item.source }];
-  }).slice(0, 8);
+  }).slice(0, 12);
 }
 
 function parseRequirementMatches(value: string | null): Array<{ requirement: string; category: string; status: string; confidence: number }> {
@@ -342,8 +402,8 @@ export function getInterviewPreparationStudio(applicationId: string): InterviewP
   };
 }
 
-export function saveInterviewPreparation(applicationId: string, input: InterviewPreparation): InterviewPreparation {
-  const normalized = parseInterviewPreparation(JSON.stringify(input));
+export function saveInterviewPreparation(applicationId: string, input: unknown): InterviewPreparation {
+  const normalized = parseInterviewPreparation(JSON.stringify(input ?? {}));
   const changed = getDatabase().sqlite.prepare(
     'UPDATE applications SET interview_preparation_json = ?, updated_at = ? WHERE id = ?'
   ).run(JSON.stringify(normalized), new Date().toISOString(), applicationId).changes;

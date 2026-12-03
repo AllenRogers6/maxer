@@ -1,18 +1,37 @@
 appId: com.maxer.desktop
 productName: Maxer
 electronVersion: 45.3.4
-asar: false
+asar: true
+asarUnpack:
+  - build/**/*
+  - data/**/*
+  - drizzle/**/*
+  - node_modules/**/*
+  - package.json
+  - scripts/backup.mjs
+  - scripts/backup-restore-utils.mjs
+  - scripts/database-key.mjs
+  - scripts/desktop.mjs
+  - scripts/maxer-cli-routes.json
+  - scripts/restore.mjs
+  - scripts/set-database-encryption.mjs
+  - scripts/workspace-transfer.mjs
+  - scripts/start.mjs
+  - worker.mjs
 npmRebuild: false
 directories:
   output: release-desktop
 files:
   - build/**/*
   - data/**/*
+  - drizzle/**/*
   - scripts/start.mjs
   - scripts/desktop.mjs
   - scripts/database-key.mjs
   - scripts/set-database-encryption.mjs
+  - scripts/workspace-transfer.mjs
   - scripts/backup.mjs
+  - scripts/backup-restore-utils.mjs
   - scripts/restore.mjs
   - scripts/maxer-cli-core.mjs
   - scripts/maxer-cli-routes.json
@@ -35,6 +54,8 @@ extraResources:
       - browsers/**/*
 linux:
   executableName: maxer
+  description: Local-first job search and application workspace.
+  synopsis: Local-first job search and application workspace
   category: Office
   maintainer: Maxer Project
   target:
@@ -49,6 +70,9 @@ linux:
       Type: Application
   syncDesktopName: true
 pacman:
+  synopsis: Local-first job search and application workspace
+  fpm:
+    - "--description=Local-first job search and application workspace"
   depends:
     - gtk3
     - libnotify
@@ -60,6 +84,9 @@ pacman:
     - libsecret
 mac:
   category: public.app-category.productivity
+  hardenedRuntime: true
+  entitlements: desktop/entitlements.mac.plist
+  entitlementsInherit: desktop/entitlements.mac.inherit.plist
   target:
     - dmg
 win:

@@ -1,8 +1,8 @@
 import { deflateSync, inflateSync } from 'node:zlib';
 
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-const DEFAULT_ACCENT = '#0D9488';
-const DEFAULT_BACKGROUND = '#F4F7F8';
+const DEFAULT_ACCENT = '#0A786B';
+const DEFAULT_BACKGROUND = '#F3F6F4';
 const isHexColor = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 
 export function normalizeDesktopTheme(value, fallback = {}) {

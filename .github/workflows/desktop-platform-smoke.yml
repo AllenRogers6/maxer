@@ -23,12 +23,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: Linux
+          - platform: Linux x64
             os: ubuntu-24.04
-          - platform: macOS
-            os: macos-15
-          - platform: Windows
-            os: windows-2022
+            artifact: linux-x64
+          - platform: macOS ARM64
+            os: macos-26
+            artifact: macos-arm64
+          - platform: macOS Intel x64
+            os: macos-26-intel
+            artifact: macos-x64
+          - platform: Windows x64
+            os: windows-latest
+            artifact: windows-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -118,18 +124,18 @@ jobs:
         shell: bash
         run: mkdir -p desktop-smoke-logs
 
-      - name: Package native desktop (Linux and macOS)
+      - name: Build native desktop installers (Linux and macOS)
         if: runner.os != 'Windows'
         shell: bash
         run: |
           set -o pipefail
-          npm run desktop:pack 2>&1 | tee desktop-smoke-logs/package.log
+          npm run desktop:dist 2>&1 | tee desktop-smoke-logs/package.log
 
-      - name: Package native desktop (Windows)
+      - name: Build native desktop installer (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          npm run desktop:pack *>&1 | Tee-Object -FilePath desktop-smoke-logs/package.log
+          npm run desktop:dist *>&1 | Tee-Object -FilePath desktop-smoke-logs/package.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Launch packaged desktop (Linux and macOS)
@@ -149,6 +155,24 @@ jobs:
         run: |
           npm run test:desktop:smoke *>&1 | Tee-Object -FilePath desktop-smoke-logs/smoke.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows x64 installer
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-windows-x64
+          path: release-desktop/*.exe
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload macOS installer
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.artifact }}
+          path: release-desktop/*.dmg
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload native smoke logs
         if: always()

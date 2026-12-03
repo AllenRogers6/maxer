@@ -53,7 +53,7 @@ export async function createOwner(password: string): Promise<void> {
     })();
   } catch (error) {
     if (error instanceof Error && (error.message.includes('UNIQUE') || error.message.includes('PRIMARY KEY'))) {
-      throw new Error('Owner account has already been initialized.');
+      throw new Error('Owner account has already been initialized.', { cause: error });
     }
     throw error;
   }

@@ -1,3 +1,5 @@
+// oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { randomUUID } from 'node:crypto';
 import { ownerExists } from './auth.js';
 import { getSearchSuggestions, rescoreStaleJobMatches, runSearch, geocodeStoredJobLocationsBatch } from './jobs.js';
@@ -103,6 +105,7 @@ async function runCrawl(task: NonNullable<ReturnType<typeof claimDueSourceCrawl>
             distributedLeaseValid = false;
             logWorkerFailure('worker.distributed_lease.lost', new Error('Distributed source lease ownership was lost.'), { sourceKind: task.sourceKind });
           }
+          return valid;
         }).catch((error) => {
           distributedLeaseValid = false;
           logWorkerFailure('worker.distributed_lease.heartbeat_failed', error, { sourceKind: task.sourceKind });
@@ -319,6 +322,7 @@ async function main(): Promise<void> {
     enqueueRecommendationTask('recommendation_precompute', 'recommendation-precompute:worker-start:' + new Date().toISOString().slice(0,10), {}, 1);
   }
   process.stdout.write('Maxer recommendation and tiered source-crawl worker started.\n');
+  // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- signal handlers set stopping asynchronously.
   while (!stopping) {
     await poll();
     if (!stopping) await waitForPollOrStop();

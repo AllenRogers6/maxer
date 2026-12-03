@@ -25,6 +25,7 @@
   },
   "ignorePatterns": [
     "**/node_modules/**",
+    ".agents/skills/impeccable/scripts/**",
     ".svelte-kit/**",
     "build/**",
     "dist/**",
@@ -43,10 +44,23 @@
       "files": [
         "**/*.test.ts",
         "**/*.spec.ts",
-        "e2e/**/*.ts"
+        "e2e/**/*.ts",
+        "scripts/test-*.mjs",
+        "scripts/rehearse-*.ts",
+        "desktop/*.test.mjs",
+        "src/lib/server/ai-document-assistance.ts",
+        "scripts/prepare-pdf-fonts.mjs",
+        "scripts/verify-live-source-adapters.ts",
+        "desktop/preload.cjs",
+        "desktop/theme.mjs"
       ],
       "env": {
         "vitest": true
+      },
+      "rules": {
+        "typescript/no-non-null-assertion": "off",
+        "eslint/no-await-in-loop": "off",
+        "unicorn/consistent-function-scoping": "off"
       }
     },
     {
@@ -55,6 +69,78 @@
       ],
       "env": {
         "webextensions": true
+      }
+    },
+    {
+      "files": [
+        "src/lib/server/browser-assistance-*.ts",
+        "src/lib/server/browser-driver.ts",
+        "src/lib/server/junkie/aria-options.ts",
+        "src/lib/server/application-auto-apply.ts",
+        "src/lib/server/sources.ts",
+        "src/lib/server/sources-additional.ts",
+        "src/lib/server/sources-enterprise.ts",
+        "src/lib/server/public-pages.ts",
+        "src/lib/server/source-http-cache.ts",
+        "src/lib/server/secure-public-fetch.ts",
+        "src/lib/server/external-import-auth.ts",
+        "src/lib/server/career-resource-discovery.ts",
+        "src/lib/server/resume-preparation.ts",
+        "src/lib/server/resume-parsing.ts",
+        "src/lib/server/job-alert-mailbox.ts",
+        "src/lib/server/job-alert-ingestion.ts",
+        "src/lib/server/recommendation-embeddings.ts",
+        "src/lib/server/local-ai.ts",
+        "src/lib/server/cluster.ts",
+        "src/lib/server/cluster-peer-fetch.ts",
+        "src/lib/server/cluster-federation.ts",
+        "src/lib/server/worker.ts",
+        "src/lib/server/worker-task-drain.ts",
+        "src/lib/server/jobs.ts",
+        "src/lib/server/employer-board-refresh.ts",
+        "src/lib/server/job-availability.ts",
+        "src/lib/components/ui/BulkApplicationActions.svelte",
+        "src/lib/components/ui/GlobalQueueControl.svelte",
+        "src/routes/sources/+page.svelte",
+        "src/routes/+page.svelte",
+        "src/routes/applications/+page.svelte",
+        "src/routes/api/career-learning-resources/discover/+server.ts",
+        "src/routes/api/resumes/+server.ts",
+        "src/routes/api/jobs/import/bulk/+server.ts",
+        "src/routes/api/diagnostics/client/+server.ts",
+        "src/routes/api/searches/+server.ts",
+        "browser-extension/background.js",
+        "desktop/main.mjs",
+        "desktop/child-process-lifecycle.mjs",
+        "scripts/build-macos-portable-cross.mjs",
+        "scripts/discover-employers-wdc.mjs"
+      ],
+      "rules": {
+        "eslint/no-await-in-loop": "off"
+      }
+    },
+    {
+      "files": [
+        "browser-extension/background.js",
+        "src/lib/server/browser-assistance-progress.ts",
+        "src/lib/server/browser-page-helpers.ts",
+        "src/lib/server/browser-assistance-attachments.ts",
+        "src/lib/server/browser-assistance-widgets.ts",
+        "src/lib/server/browser-assistance-question-workflow.ts",
+        "src/lib/server/junkie/aria-options.ts",
+        "desktop/preload.cjs",
+        "desktop/main.mjs",
+        "src/lib/components/LocalAiSetupPrompt.svelte",
+        "src/routes/api/searches/+server.ts",
+        "src/routes/diagnostics/+page.svelte",
+        "src/routes/applications/+page.svelte",
+        "desktop/theme.mjs",
+        "src/routes/preferences/+page.svelte",
+        "src/routes/vault/+page.svelte",
+        "src/lib/ui/theme.ts"
+      ],
+      "rules": {
+        "unicorn/consistent-function-scoping": "off"
       }
     }
   ],
@@ -86,10 +172,16 @@
     "eslint/no-implied-eval": "error",
     "eslint/no-new-func": "error",
     "eslint/no-prototype-builtins": "error",
+    "oxc/no-map-spread": "off",
     "typescript/no-explicit-any": "warn",
     "typescript/no-non-null-assertion": "warn",
     "import/no-duplicates": "error",
-    "import/no-cycle": "warn",
+    "import/no-cycle": [
+      "warn",
+      {
+        "allowUnsafeDynamicCyclicDependency": true
+      }
+    ],
     "vitest/no-focused-tests": "error",
     "vitest/no-disabled-tests": "warn"
   }

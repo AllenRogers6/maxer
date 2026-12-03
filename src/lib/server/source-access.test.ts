@@ -5,10 +5,12 @@ import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { searchEmployerBoardDirectory, setEmployerBoardEnabled } from './employer-boards.js';
 import { addSource, updateSourceEnabled } from './jobs.js';
+import { approveSourcePoliciesInBulk } from './employer-board-policy-bulk.js';
 import { SOURCE_ADAPTERS, listSourceAdapters } from './source-adapters.js';
 import {
   assertSourceCapabilities,
   getSourceAccessPolicy,
+  getSourceAccessPolicies,
   getSourceAccessDefaults,
   listSourceAccessPolicies,
   isSourceCapabilityAllowed,
@@ -37,7 +39,7 @@ afterAll(() => {
 describe('shared source adapter registry', () => {
   it('provides one typed adapter contract for every configured feed kind', () => {
     expect(listSourceAdapters().map((adapter) => adapter.kind).toSorted()).toEqual([
-      'adzuna', 'ashby', 'bamboohr', 'breezy', 'careeronestop', 'greenhouse', 'himalayas', 'icims', 'jazzhr', 'jobicy', 'jooble', 'lever', 'neogov', 'oracle_recruiting', 'paylocity', 'personio', 'public_page', 'recruitee', 'remoteok', 'rippling', 'smartrecruiters', 'successfactors', 'teamtailor', 'ukg', 'usajobs', 'workable', 'workday'
+      'adzuna', 'ashby', 'bamboohr', 'breezy', 'careeronestop', 'greenhouse', 'himalayas', 'icims', 'jazzhr', 'jobicy', 'jooble', 'lever', 'neogov', 'oracle_recruiting', 'paylocity', 'personio', 'public_page', 'recruitee', 'remoteok', 'remotive', 'rippling', 'smartrecruiters', 'successfactors', 'teamtailor', 'ukg', 'usajobs', 'workable', 'workday'
     ]);
     for (const adapter of listSourceAdapters()) {
       expect(adapter.endpointHost).toBeTruthy();
@@ -110,6 +112,38 @@ describe('source access policy registry', () => {
     });
     expect(isSourceCapabilityAllowed(source.id, 'jobs.discover')).toBe(true);
     saveSourceAccessDefaults(defaults);
+  });
+
+  it('approves multiple source policies from one batched policy read', () => {
+    const first = addSource({
+      kind: 'public_page',
+      displayName: 'Bulk policy source one',
+      identifier: 'https://bulk-one.example.org/careers'
+    });
+    const second = addSource({
+      kind: 'public_page',
+      displayName: 'Bulk policy source two',
+      identifier: 'https://bulk-two.example.org/careers'
+    });
+    const evidenceUrl = 'https://example.org/owner-confirmed-authorization';
+
+    const result = approveSourcePoliciesInBulk([
+      { sourceId: first.id, evidenceUrl, permissionBasis: 'written_authorization' },
+      { sourceId: second.id, evidenceUrl, permissionBasis: 'written_authorization' },
+      { sourceId: first.id, evidenceUrl, permissionBasis: 'written_authorization' },
+      { sourceId: '00000000-0000-4000-8000-000000000000', evidenceUrl, permissionBasis: 'written_authorization' }
+    ]);
+
+    expect(result.approved).toBe(2);
+    expect(result.failed).toHaveLength(2);
+    expect(result.failed[0]).toMatchObject({ sourceId: first.id, error: 'Duplicate source identifier.' });
+    expect(result.failed[1]?.sourceId).toBe('00000000-0000-4000-8000-000000000000');
+
+    const policies = getSourceAccessPolicies([first.id, second.id]);
+    for (const id of [first.id, second.id]) {
+      expect(policies[id]?.status).toBe('approved');
+      expect(policies[id]?.capabilities.every((item) => item.allowed && item.permissionBasis === 'written_authorization')).toBe(true);
+    }
   });
 
   it('creates trusted sources disabled when a required global permission is denied', () => {
@@ -219,7 +253,8 @@ describe('source access policy registry', () => {
       { kind: 'workable' as const, identifier: 'example-retail' },
       { kind: 'personio' as const, identifier: 'example-retail' },
       { kind: 'careeronestop' as const, identifier: 'us' },
-      { kind: 'jooble' as const, identifier: 'us' }
+      { kind: 'jooble' as const, identifier: 'us' },
+      { kind: 'remotive' as const, identifier: 'global' }
     ]) {
       const source = addSource({
         kind: entry.kind,

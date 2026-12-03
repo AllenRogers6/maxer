@@ -21,7 +21,7 @@ describe('theme contrast safeguards', () => {
       const preferences: ThemePreferences = { ...defaultThemePreferences(), preset };
       for (const dark of [false, true]) {
         const variables = buildThemeVariables(preferences, dark);
-        const surface = dark ? '#182428' : '#FFFFFF';
+        const surface = dark ? '#1C252C' : '#FFFFFF';
         expect(contrastRatio(variables['--mx-accent-foreground']!, variables['--mx-accent']!)).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(variables['--mx-danger-foreground']!, variables['--mx-danger']!)).toBeGreaterThanOrEqual(4.5);
         expect(contrastRatio(variables['--mx-success-foreground']!, variables['--mx-success']!)).toBeGreaterThanOrEqual(4.5);

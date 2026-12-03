@@ -1,3 +1,4 @@
+// oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
 import { randomUUID } from 'node:crypto';
 import {
   chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync,
@@ -270,7 +271,7 @@ async function readJsonInput(value, context) {
   try {
     return JSON.parse(source);
   } catch (error) {
-    throw new Error('Request data must be valid JSON or a readable @file. ' + error.message);
+    throw new Error('Request data must be valid JSON or a readable @file. ' + (error instanceof Error ? error.message : String(error)), { cause: error });
   }
 }
 

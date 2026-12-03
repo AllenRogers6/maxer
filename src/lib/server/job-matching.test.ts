@@ -57,7 +57,7 @@ const emptyBehavior: BehaviorProfile = {
 function score(
   jobOverrides: Partial<MatchingJob> = {},
   preferenceOverrides: Partial<MatchingPreferences> = {},
-  options: { behavior?: BehaviorProfile; rates?: Record<string, number>; distanceMiles?: number | null; candidate?: CandidateEvidence } = {}
+  options: { behavior?: BehaviorProfile; rates?: Record<string, number>; distanceMiles?: number | null; candidate?: CandidateEvidence; roleSkillProfile?: { occupationTitle: string; skills: Array<{ name: string; importanceScore: number }> } } = {}
 ) {
   const currentJob = { ...job, ...jobOverrides };
   const parsed = parseJobContent(currentJob.descriptionText, { title: currentJob.title });
@@ -70,6 +70,7 @@ function score(
     distanceMiles: options.distanceMiles ?? 10,
     originAvailable: true,
     behaviorProfile: options.behavior ?? emptyBehavior,
+    ...(options.roleSkillProfile ? { roleSkillProfile: options.roleSkillProfile } : {}),
     exchangeRatesToUsd: options.rates ?? { USD: 1 }
   });
 }
@@ -470,6 +471,48 @@ describe('advanced job matching preferences', () => {
     );
     expect(shift.excluded).toBe(true);
     expect(shift.exclusionReason).toBe('Schedule does not match your hard filter');
+  });
+
+  it('uses O*NET occupational skills as a lower-confidence estimate for title-only postings', () => {
+    const candidateWithTransferableSkills: CandidateEvidence = {
+      skills: ['Customer Service', 'Teamwork & Collaboration', 'Communication', 'Time Management'],
+      certifications: [], education: '', experience: '', languages: ''
+    };
+    const result = score(
+      { title: 'Customer Service Representative', descriptionText: null },
+      { targetTitles: ['Customer Service Representative'] },
+      {
+        candidate: candidateWithTransferableSkills,
+        roleSkillProfile: {
+          occupationTitle: 'Customer Service Representatives',
+          skills: [
+            { name: 'Service Orientation', importanceScore: 4.5 },
+            { name: 'Active Listening', importanceScore: 4 },
+            { name: 'Speaking', importanceScore: 3.5 },
+            { name: 'Coordination', importanceScore: 3 },
+            { name: 'Time Management', importanceScore: 3 }
+          ]
+        }
+      }
+    );
+
+    expect(result.breakdown.occupationalSkills).toBeGreaterThan(0);
+    expect(result.reasons.some((reason) => reason.includes('O*NET-based estimate'))).toBe(true);
+    expect(result.requirementMatches).toHaveLength(0);
+  });
+
+  it('does not apply occupational estimates when an employer description exists', () => {
+    const result = score(
+      { title: 'Customer Service Representative', descriptionText: 'Respond to customer inquiries and resolve billing questions.' },
+      { targetTitles: ['Customer Service Representative'] },
+      { roleSkillProfile: {
+        occupationTitle: 'Customer Service Representatives',
+        skills: [{ name: 'Service Orientation', importanceScore: 4.5 }]
+      } }
+    );
+
+    expect(result.breakdown).not.toHaveProperty('occupationalSkills');
+    expect(result.reasons.some((reason) => reason.includes('O*NET-based estimate'))).toBe(false);
   });
 
 });

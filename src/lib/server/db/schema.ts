@@ -178,6 +178,38 @@ export const searchPresets = sqliteTable('search_presets', {
   updatedAt: text('updated_at').notNull()
 }, (table) => [uniqueIndex('search_presets_name_unique').on(sql.raw('lower(name)')), index('search_presets_updated_idx').on(table.updatedAt)]);
 
+export const workspacePersonalizationProfiles = sqliteTable('workspace_personalization_profiles', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  preferencesJson: text('preferences_json').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('workspace_personalization_profile_name_check', sql`length(${table.name}) between 1 and 80`),
+  check('workspace_personalization_profile_description_check', sql`length(${table.description}) <= 300`),
+  uniqueIndex('workspace_personalization_profiles_name_unique').on(sql.raw('lower(name)')),
+  index('workspace_personalization_profiles_updated_idx').on(table.updatedAt)
+]);
+
+export const workspaceSyncProfileDeletions = sqliteTable('workspace_sync_profile_deletions', {
+  profileId: text('profile_id').primaryKey(),
+  deletedAt: text('deleted_at').notNull()
+}, (table) => [
+  check('workspace_sync_profile_deletion_id_check', sql`length(${table.profileId}) between 1 and 80`),
+  index('workspace_sync_profile_deletions_deleted_idx').on(table.deletedAt)
+]);
+
+export const workspaceSyncImports = sqliteTable('workspace_sync_imports', {
+  bundleId: text('bundle_id').primaryKey(),
+  fingerprint: text('fingerprint').notNull(),
+  importedAt: text('imported_at').notNull(),
+  importedCount: integer('imported_count').notNull().default(0)
+}, (table) => [
+  check('workspace_sync_import_fingerprint_check', sql`length(${table.fingerprint}) = 64`),
+  check('workspace_sync_import_count_check', sql`${table.importedCount} between 0 and 30`)
+]);
+
 export const searchActivity = sqliteTable('search_activity', {
   id: text('id').primaryKey(),
   searchQuery: text('search_query').notNull().default(''),
@@ -290,7 +322,7 @@ export const sourceConfigurations = sqliteTable('source_configurations', {
   lastErrorCode: text('last_error_code'),
   lastTestedAt: text('last_tested_at'),
   lastTestError: text('last_test_error')
-}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','bamboohr','jazzhr','rippling','paylocity','ukg','oracle_recruiting','successfactors','icims','neogov','himalayas','public_page')`)]);
+}, (table) => [check('source_kind_check', sql`${table.kind} in ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','bamboohr','jazzhr','rippling','paylocity','ukg','oracle_recruiting','successfactors','icims','neogov','himalayas','remotive','public_page')`)]);
 
 export const sourceHttpHostLimits = sqliteTable('source_http_host_limits', {
   host: text('host').primaryKey(),
@@ -374,6 +406,23 @@ export const customFeeds = sqliteTable('custom_feeds', {
   check('custom_feed_permission_basis_check', sql`${table.permissionBasis} in ('api_documentation','terms_of_service','partner_agreement','written_authorization')`),
   check('custom_feed_enabled_check', sql`${table.enabled} in (0,1)`),
   index('custom_feeds_enabled_idx').on(table.enabled, table.displayName)
+]);
+
+export const customFeedHealthEvents = sqliteTable('custom_feed_health_events', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  feedId: text('feed_id').notNull().references(() => customFeeds.id, { onDelete: 'cascade' }),
+  status: text('status').notNull(),
+  checkedAt: text('checked_at').notNull(),
+  durationMs: integer('duration_ms').notNull().default(0),
+  jobCount: integer('job_count').notNull().default(0),
+  detectedFormat: text('detected_format'),
+  errorMessage: text('error_message')
+}, (table) => [
+  check('custom_feed_health_status_check', sql`${table.status} in ('success','failure')`),
+  check('custom_feed_health_duration_check', sql`${table.durationMs} >= 0`),
+  check('custom_feed_health_jobs_check', sql`${table.jobCount} >= 0`),
+  check('custom_feed_health_format_check', sql`${table.detectedFormat} is null or ${table.detectedFormat} in ('rss','atom','json')`),
+  index('custom_feed_health_history_feed_idx').on(table.feedId, desc(table.id))
 ]);
 
 export const jobPostings = sqliteTable('job_postings', {
@@ -610,8 +659,9 @@ export const sourceHealthEvents = sqliteTable('source_health_events', {
   check('source_health_status_check', sql`${table.status} in ('success','failure')`),
   check('source_health_duration_check', sql`${table.durationMs} >= 0`),
   check('source_health_jobs_check', sql`${table.jobsReturned} >= 0 AND ${table.jobsDiscovered} >= 0 AND ${table.jobsFetched} >= 0`),
-  index('source_health_history_source_idx').on(table.sourceConfigurationId, table.id),
-  index('source_health_history_run_idx').on(table.searchRunId)
+  index('source_health_history_source_idx').on(table.sourceConfigurationId, desc(table.id)),
+  index('source_health_history_run_idx').on(table.searchRunId),
+  index('source_health_stats_source_date_idx').on(table.sourceConfigurationId, desc(table.completedAt))
 ]);
 
 export const sourceCrawlState = sqliteTable('source_crawl_state', {
@@ -723,13 +773,43 @@ export const resumeProfileEntries = sqliteTable('resume_profile_entries', {
   value: text('value').notNull(),
   sourceText: text('source_text').notNull(),
   evidenceHash: text('evidence_hash').notNull(),
+  origin: text('origin').notNull().default('manual'),
+  verificationStatus: text('verification_status').notNull().default('confirmed'),
+  confirmedAt: text('confirmed_at').notNull().default(''),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
+  check('resume_profile_entry_origin_check', sql`${table.origin} in ('resume_import','manual')`),
+  check('resume_profile_entry_verification_check', sql`${table.verificationStatus} in ('confirmed','updated_after_confirmation')`),
   check('resume_profile_entry_section_check', sql`${table.section} in ('experience','skills','education','certifications','projects','volunteer','awards','languages')`),
   check('resume_profile_entry_type_check', sql`${table.entryType} in ('experience','experience_bullet','skill','education','certification','project','volunteer','award','language')`),
   check('resume_profile_entry_hash_check', sql`length(${table.evidenceHash}) = 64`),
   index('resume_profile_entries_section_idx').on(table.profileId, table.section, table.sortOrder),
-  index('resume_profile_entries_group_idx').on(table.groupId, table.sortOrder)
+  index('resume_profile_entries_group_idx').on(table.groupId, table.sortOrder),
+  index('resume_profile_entries_provenance_idx').on(table.profileId, table.origin, table.verificationStatus)
+]);
+
+export const resumeProfileSkillAssessments = sqliteTable('resume_profile_skill_assessments', {
+  skillEntryId: text('skill_entry_id').primaryKey().references(() => resumeProfileEntries.id, { onDelete: 'cascade' }),
+  proficiencyLevel: text('proficiency_level').notNull(),
+  confirmedAt: text('confirmed_at').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('resume_profile_skill_proficiency_check', sql`${table.proficiencyLevel} in ('foundational','working','proficient','advanced')`),
+  index('resume_profile_skill_assessments_confirmed_idx').on(table.confirmedAt)
+]);
+
+export const resumeProfileSkillEvidence = sqliteTable('resume_profile_skill_evidence', {
+  id: text('id').primaryKey(),
+  skillEntryId: text('skill_entry_id').notNull().references(() => resumeProfileEntries.id, { onDelete: 'cascade' }),
+  evidenceEntryId: text('evidence_entry_id').notNull().references(() => resumeProfileEntries.id, { onDelete: 'cascade' }),
+  confirmedAt: text('confirmed_at').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('resume_profile_skill_evidence_distinct_check', sql`${table.skillEntryId} <> ${table.evidenceEntryId}`),
+  uniqueIndex('resume_profile_skill_evidence_unique').on(table.skillEntryId, table.evidenceEntryId),
+  index('resume_profile_skill_evidence_source_idx').on(table.evidenceEntryId)
 ]);
 
 export const resumeProfiles = sqliteTable('resume_profiles', {
@@ -1324,6 +1404,35 @@ export const careerWorkspaces = sqliteTable('career_workspaces', {
   index('career_workspaces_owner_saved_idx').on(table.ownerId, desc(table.savedAt), table.occupationCode)
 ]);
 
+export const achievementLibrary = sqliteTable('achievement_library', {
+  id: text('id').primaryKey(),
+  ownerId: integer('owner_id').notNull().references(() => owners.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  category: text('category').notNull(),
+  context: text('context').notNull(),
+  action: text('action').notNull(),
+  result: text('result').notNull(),
+  impact: text('impact').notNull().default(''),
+  skillsJson: text('skills_json').notNull().default('[]'),
+  evidenceNotes: text('evidence_notes').notNull().default(''),
+  evidenceUrl: text('evidence_url'),
+  status: text('status').notNull().default('draft'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('achievement_library_title_check', sql`length(trim(${table.title})) between 1 and 120`),
+  check('achievement_library_category_check', sql`${table.category} in ('work','project','education','volunteer','community','personal')`),
+  check('achievement_library_context_check', sql`length(trim(${table.context})) between 1 and 500`),
+  check('achievement_library_action_check', sql`length(trim(${table.action})) between 1 and 1600`),
+  check('achievement_library_result_check', sql`length(trim(${table.result})) between 1 and 1200`),
+  check('achievement_library_impact_check', sql`length(${table.impact}) <= 240`),
+  check('achievement_library_skills_check', sql`length(${table.skillsJson}) <= 4096`),
+  check('achievement_library_evidence_notes_check', sql`length(${table.evidenceNotes}) <= 1500`),
+  check('achievement_library_evidence_url_check', sql`${table.evidenceUrl} is null or (length(${table.evidenceUrl}) between 9 and 2048 and substr(${table.evidenceUrl},1,8) = 'https://')`),
+  check('achievement_library_status_check', sql`${table.status} in ('draft','reviewed')`),
+  index('achievement_library_owner_updated_idx').on(table.ownerId, desc(table.updatedAt), desc(table.createdAt))
+]);
+
 export const comingUpItems = sqliteTable('coming_up_items', {
   id: text('id').primaryKey(),
   ownerId: integer('owner_id').notNull().references(() => owners.id, { onDelete: 'cascade' }),
@@ -1354,6 +1463,56 @@ export const comingUpItems = sqliteTable('coming_up_items', {
   uniqueIndex('coming_up_items_owner_career_task_unique').on(table.ownerId, table.occupationCode, table.careerTaskId),
   index('coming_up_items_owner_schedule_idx').on(table.ownerId, table.scheduledAt, table.completedAt)
 ]);
+
+export const networkingContacts = sqliteTable('networking_contacts', {
+  id: text('id').primaryKey(),
+  ownerId: integer('owner_id').notNull().references(() => owners.id, { onDelete: 'cascade' }),
+  fullName: text('full_name').notNull(),
+  company: text('company').notNull().default(''),
+  role: text('role').notNull().default(''),
+  email: text('email'),
+  phone: text('phone'),
+  linkedinUrl: text('linkedin_url'),
+  relationshipType: text('relationship_type').notNull(),
+  status: text('status').notNull().default('prospect'),
+  source: text('source').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  nextFollowUpAt: text('next_follow_up_at'),
+  lastContactedAt: text('last_contacted_at'),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('networking_contact_name_check', sql`length(trim(${table.fullName})) between 1 and 120`),
+  check('networking_contact_relationship_check', sql`${table.relationshipType} in ('recruiter','hiring_manager','colleague','mentor','peer','referral','other')`),
+  check('networking_contact_status_check', sql`${table.status} in ('prospect','contacted','connected','inactive')`),
+  check('networking_contact_field_lengths_check', sql`length(${table.company}) <= 160 and length(${table.role}) <= 160 and ( ${table.email} is null or length(${table.email}) <= 320 ) and ( ${table.phone} is null or length(${table.phone}) <= 80 ) and ( ${table.linkedinUrl} is null or length(${table.linkedinUrl}) <= 2048 ) and length(${table.source}) <= 160 and length(${table.notes}) <= 4000`),
+  index('networking_contacts_owner_name_idx').on(table.ownerId, table.fullName),
+  index('networking_contacts_owner_follow_up_idx').on(table.ownerId, table.nextFollowUpAt)
+]);
+
+export const networkingInteractions = sqliteTable('networking_interactions', {
+  id: text('id').primaryKey(),
+  ownerId: integer('owner_id').notNull().references(() => owners.id, { onDelete: 'cascade' }),
+  contactId: text('contact_id').notNull().references(() => networkingContacts.id, { onDelete: 'cascade' }),
+  applicationId: text('application_id').references(() => applications.id, { onDelete: 'set null' }),
+  kind: text('kind').notNull(),
+  summary: text('summary').notNull(),
+  occurredAt: text('occurred_at').notNull(),
+  nextFollowUpAt: text('next_follow_up_at'),
+  createdAt: text('created_at').notNull()
+}, (table) => [
+  check('networking_interaction_kind_check', sql`${table.kind} in ('email','call','meeting','message','event','note')`),
+  check('networking_interaction_summary_check', sql`length(trim(${table.summary})) between 1 and 2000`),
+  index('networking_interactions_contact_timeline_idx').on(table.ownerId, table.contactId, table.occurredAt)
+]);
+
+export const calendarFeedTokens = sqliteTable('calendar_feed_tokens', {
+  id: text('id').primaryKey(),
+  ownerId: integer('owner_id').notNull().unique().references(() => owners.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: text('created_at').notNull(),
+  lastAccessedAt: text('last_accessed_at')
+}, (table) => [check('calendar_feed_token_hash_check', sql`length(${table.tokenHash}) = 64`)]);
 
 export const recommendationJobEmbeddings = sqliteTable('recommendation_job_embeddings', {
   jobPostingId: text('job_posting_id').primaryKey().references(() => jobPostings.id, { onDelete: 'cascade' }),
@@ -1689,4 +1848,4 @@ export const diagnosticEvents = sqliteTable('diagnostic_events', {
   index('diagnostic_events_scope_idx').on(table.scope, table.occurredAt, table.id),
   index('diagnostic_events_trace_idx').on(table.traceId)
 ]);
-export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, onetWorkValues, onetOccupationTransferableSkills, onetOccupationSoftwareSkills, careerAssessments, careerLearningResources, careerLearningRecommendationPreferences, careerWorkspaces, comingUpItems, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationProfileEntryEmbeddings, recommendationRequirementEmbeddings, recommendationVectorBenchmarks, localAiRuntimeBenchmarks, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, federatedJobTombstones, federatedJobSources, federatedSourceTombstones, databaseKeyMetadata, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, resumeTailoringCache, resumeEvidenceSnippets, aiConsentEvents };
+export const schema = { diagnosticEvents, owners, sessions, browserExtensionConnections, preferences, laborMarketCache, currencyRates, searchPresets, searchActivity, analyticsEvents, recommendationEvents, recommendationSessions, recommendationOutcomes, recommendationSignalState, recommendationTasks, recommendationJobQuality, onetOccupations, onetJobTitles, onetRelatedOccupations, onetCareerInterests, onetOccupationTasks, onetWorkValues, onetOccupationTransferableSkills, onetOccupationSoftwareSkills, careerAssessments, careerLearningResources, careerLearningRecommendationPreferences, careerWorkspaces, achievementLibrary, comingUpItems, networkingContacts, networkingInteractions, calendarFeedTokens, workspacePersonalizationProfiles, workspaceSyncImports, workspaceSyncProfileDeletions, recommendationJobEmbeddings, recommendationProfileEmbeddings, recommendationProfileEntryEmbeddings, recommendationRequirementEmbeddings, recommendationVectorBenchmarks, localAiRuntimeBenchmarks, recommendationModelState, recommendationModelEvaluations, recommendationCache, jobCategories, jobCategoryAssignments, userPlugins, userPluginStorage, localAiSettings, notifications, applicationPlatforms, connectedAccounts, credentialProviderLinks, vaultConfig, vaultCredentials, vaultUnlockAttempts, browserProfiles, browserAssistanceSessions, applicationAdapters, applicationSessions, applicationSessionItems, applicationSubmissionRuns, applicationSubmissionEmailEvidence, applicationAnswerDrafts, applicationAnswerLibrary, sourceConfigurations, sourceRequestEvents, sourceCrawlState, sourceCrawlCheckpointJobs, sourceCrawlControl, customBoards, employerBoardDiscoveries, customFeeds, customFeedHealthEvents, jobPostings, jobPostingDedupSignatures, jobPostingAvailability, jobSourceRecords, customFeedJobRecords, jobMatches, jobDispositions, applications, applicationStatusEvents, searchRuns, sourceHealthEvents, auditEvents, loginAttempts, scheduledTasks, workerHeartbeats, clusterNodes, clusterNodeSources, clusterSourceAssignments, clusterSourceLeases, clusterRequestNonces, federatedJobRecords, federatedJobTombstones, federatedJobSources, federatedSourceTombstones, databaseKeyMetadata, resumeDocuments, resumeProfiles, resumeProfileEntries, resumeProfileSkillAssessments, resumeProfileSkillEvidence, resumeTailorings, coverLetters, resumeTailoringRevisions, coverLetterRevisions, resumeTailoringCache, resumeEvidenceSnippets, aiConsentEvents };

@@ -62,7 +62,7 @@ test('recolors only the original icon background while preserving the white Maxe
 
 test('uses the safe default accent when the requested tray color is invalid', () => {
   const { pixels } = readPixels(recolorTrayPng(template, 'url(javascript:alert(1))'));
-  assert.ok(pixels.some((_, index) => index % 4 === 0 && pixels[index] === 0x0d));
+  assert.ok(pixels.some((_, index) => index % 4 === 0 && pixels[index] === 0x0a));
 });
 
 test('uses a dark mark when a custom accent is too light for a white mark', () => {
@@ -97,8 +97,8 @@ function runPreloadWithStorage(storage, { dark = false, iconNodes = [] } = {}) {
   const root = {
     style: {
       setProperty(name, value) { styles.set(name, value); },
-      set colorScheme(value) { this._colorScheme = value; },
-      get colorScheme() { return this._colorScheme; }
+      set colorScheme(value) { this.colorSchemeValue = value; },
+      get colorScheme() { return this.colorSchemeValue; }
     },
     dataset,
     querySelectorAll() { return iconNodes; }
@@ -126,7 +126,7 @@ function runPreloadWithStorage(storage, { dark = false, iconNodes = [] } = {}) {
       matchMedia(query) { return { matches: query.includes('prefers-color-scheme') ? dark : false }; }
     },
     document,
-    Element: class Element {},
+    Element: function TestElement() {},
     MutationObserver: TestMutationObserver,
     Number,
     Object,
@@ -147,16 +147,16 @@ test('Electron preload applies saved theme and interface preferences before page
   }, { dark: false });
 
   assert.equal(result.styles.get('--mx-accent'), '#7656C8');
-  assert.equal(result.styles.get('--mx-background'), '#10191D');
-  assert.equal(result.root.style.backgroundColor, '#10191D');
-  assert.equal(result.root.style.color, '#EAF2F2');
+  assert.equal(result.styles.get('--mx-background'), '#13191E');
+  assert.equal(result.root.style.backgroundColor, '#13191E');
+  assert.equal(result.root.style.color, '#E7EDF2');
   assert.equal(result.dataset.theme, 'dark');
   assert.equal(result.dataset.motion, 'off');
   assert.equal(result.dataset.uiMode, 'advanced');
   assert.equal(result.dataset.iconStyle, 'sharp');
   assert.equal(result.ipcMessages[0][0], 'maxer:theme');
   assert.equal(result.ipcMessages[0][1].accent, '#7656C8');
-  assert.equal(result.ipcMessages[0][1].background, '#10191D');
+  assert.equal(result.ipcMessages[0][1].background, '#13191E');
 });
 
 test('Electron preload restores custom colors before page scripts', () => {

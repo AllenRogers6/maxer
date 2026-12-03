@@ -10,15 +10,21 @@
 
   type Round = PageData['preparation']['rounds'][number];
   type Story = PageData['preparation']['starStories'][number];
+  type ReviewField = 'roleRelevance' | 'specificity' | 'clarity' | 'confidence';
 
   const initialPreparation = JSON.parse(JSON.stringify(data.preparation)) as PageData['preparation'];
   let draft: PageData['preparation'] = {
     ...initialPreparation,
     answers: Object.fromEntries(data.questionSuggestions.map((question) => [
       question.id,
-      initialPreparation.answers[question.id] ?? { answer: '', practiced: false }
+      initialPreparation.answers[question.id] ?? {
+        answer: '',
+        practiced: false,
+        selfReview: { roleRelevance: null, specificity: null, clarity: null, confidence: null, notes: '' }
+      }
     ]))
   };
+  let selectedAchievementId = '';
   let questionsToAskText = draft.questionsToAsk.join('\n');
   let saving = false;
   let errorMessage = '';
@@ -27,7 +33,8 @@
   $: answeredCount = data.questionSuggestions.filter((item) => Boolean(draft.answers[item.id]?.answer.trim())).length;
   $: practicedCount = data.questionSuggestions.filter((item) => draft.answers[item.id]?.practiced === true).length;
   $: checklistCount = Object.values(draft.checklist).filter(Boolean).length;
-  $: storyCount = draft.starStories.filter((story) => story.situation.trim() && story.action.trim() && story.result.trim()).length;
+  $: storyCount = draft.starStories.filter((story) => story.situation.trim() && story.task.trim() && story.action.trim() && story.result.trim()).length;
+  $: selfReviewedCount = data.questionSuggestions.filter((question) => (['roleRelevance', 'specificity', 'clarity', 'confidence'] as const).every((field) => draft.answers[question.id]?.selfReview[field] !== null && draft.answers[question.id]?.selfReview[field] !== undefined)).length;
 
   function toLocalDateTime(value: string | null): string {
     if (!value) return '';
@@ -62,6 +69,19 @@
     draft.rounds = draft.rounds.filter((round) => round.id !== roundId);
   }
 
+  function updateAnswerReview(questionId: string, field: ReviewField, value: string): void {
+    const answer = draft.answers[questionId];
+    if (!answer) return;
+    const rating = value === '' ? null : Number(value);
+    draft.answers = {
+      ...draft.answers,
+      [questionId]: {
+        ...answer,
+        selfReview: { ...answer.selfReview, [field]: rating }
+      }
+    };
+  }
+
   function addStory(): void {
     if (draft.starStories.length >= 8) return;
     draft.starStories = [...draft.starStories, {
@@ -71,8 +91,26 @@
       task: '',
       action: '',
       result: '',
-      relatedRequirement: ''
+      relatedRequirement: '',
+      achievementId: null
     }];
+  }
+
+  function addAchievementStory(): void {
+    if (draft.starStories.length >= 8) return;
+    const achievement = data.achievements.find((item) => item.id === selectedAchievementId);
+    if (!achievement) return;
+    draft.starStories = [...draft.starStories, {
+      id: crypto.randomUUID(),
+      title: achievement.title,
+      situation: achievement.context,
+      task: '',
+      action: achievement.action,
+      result: achievement.result,
+      relatedRequirement: achievement.skills.join(', ').slice(0, 240),
+      achievementId: achievement.id
+    }];
+    selectedAchievementId = '';
   }
 
   function removeStory(storyId: string): void {
@@ -138,7 +176,7 @@
     <div class="interview-progress" aria-label="Preparation progress">
       <strong>{checklistCount}/7</strong>
       <span>Preparation checks</span>
-      <small>{answeredCount} answers drafted · {practicedCount} practiced · {storyCount} STAR stories completed</small>
+      <small>{answeredCount} answers drafted · {practicedCount} practiced · {selfReviewedCount} self-reviewed · {storyCount} complete STAR stories</small>
     </div>
   </section>
 
@@ -203,6 +241,41 @@
               <textarea rows="4" maxlength="5000" bind:value={draft.answers[question.id]!.answer} placeholder="Use a specific example. Explain your own contribution and the outcome…"></textarea>
             </label>
             <label class="check-option"><input type="checkbox" bind:checked={draft.answers[question.id]!.practiced} /> I have practiced this answer aloud.</label>
+            <div class="interview-answer-review">
+              <div class="interview-answer-review-heading">
+                <strong>Self-review · rate your current answer</strong>
+                <span>1 = needs work · 5 = strong</span>
+              </div>
+              <div class="interview-review-grid">
+                <label>Role relevance
+                  <select value={draft.answers[question.id]!.selfReview.roleRelevance?.toString() ?? ''} onchange={(event) => updateAnswerReview(question.id, 'roleRelevance', event.currentTarget.value)}>
+                    <option value="">Not rated</option>
+                    {#each [1,2,3,4,5] as score}<option value={score}>{score}</option>{/each}
+                  </select>
+                </label>
+                <label>Specificity
+                  <select value={draft.answers[question.id]!.selfReview.specificity?.toString() ?? ''} onchange={(event) => updateAnswerReview(question.id, 'specificity', event.currentTarget.value)}>
+                    <option value="">Not rated</option>
+                    {#each [1,2,3,4,5] as score}<option value={score}>{score}</option>{/each}
+                  </select>
+                </label>
+                <label>Clarity
+                  <select value={draft.answers[question.id]!.selfReview.clarity?.toString() ?? ''} onchange={(event) => updateAnswerReview(question.id, 'clarity', event.currentTarget.value)}>
+                    <option value="">Not rated</option>
+                    {#each [1,2,3,4,5] as score}<option value={score}>{score}</option>{/each}
+                  </select>
+                </label>
+                <label>Confidence
+                  <select value={draft.answers[question.id]!.selfReview.confidence?.toString() ?? ''} onchange={(event) => updateAnswerReview(question.id, 'confidence', event.currentTarget.value)}>
+                    <option value="">Not rated</option>
+                    {#each [1,2,3,4,5] as score}<option value={score}>{score}</option>{/each}
+                  </select>
+                </label>
+              </div>
+              <label>What would you improve on the next attempt?
+                <textarea rows="2" maxlength="1000" bind:value={draft.answers[question.id]!.selfReview.notes} placeholder="Note missing detail, a clearer example, or a result you need to explain better."></textarea>
+              </label>
+            </div>
           </article>
         {/each}
       </div>
@@ -240,6 +313,25 @@
         {/each}
       </details>
     {/if}
+    {#if data.achievements.length}
+      <div class="interview-achievement-import">
+        <div>
+          <strong>Start from a saved achievement</strong>
+          <p>Import an existing record as a draft STAR story. Review the task and details before using it in an interview.</p>
+        </div>
+        <div class="interview-achievement-import-controls">
+          <select bind:value={selectedAchievementId} aria-label="Choose achievement to turn into a STAR story">
+            <option value="">Choose an achievement…</option>
+            {#each data.achievements as achievement}
+              <option value={achievement.id}>{achievement.title}</option>
+            {/each}
+          </select>
+          <button class="secondary" type="button" onclick={addAchievementStory} disabled={!selectedAchievementId || draft.starStories.length >= 8}>Use as STAR story</button>
+        </div>
+      </div>
+    {:else}
+      <p class="fine-print">Build a reusable achievement first in the <a href="/achievements">Achievement Library</a>, then import it here as a STAR story.</p>
+    {/if}
     {#each draft.starStories as story, index (story.id)}
       <article class="interview-story">
         <div class="interview-round-heading">
@@ -250,6 +342,9 @@
         <label>Task · What were you responsible for?<textarea rows="2" maxlength="2000" value={story.task} oninput={(event) => updateStory(story.id, { task: event.currentTarget.value })}></textarea></label>
         <label>Action · What did you personally do?<textarea rows="3" maxlength="4000" value={story.action} oninput={(event) => updateStory(story.id, { action: event.currentTarget.value })}></textarea></label>
         <label>Result · What changed? Include measurable outcomes only when you can support them.<textarea rows="2" maxlength="3000" value={story.result} oninput={(event) => updateStory(story.id, { result: event.currentTarget.value })}></textarea></label>
+        {#if story.achievementId}
+          <p class="interview-linked-achievement">Imported from your Achievement Library. Check that the example is accurate and add your specific responsibility to the Task field.</p>
+        {/if}
         <label>Related job requirement<input maxlength="240" value={story.relatedRequirement} oninput={(event) => updateStory(story.id, { relatedRequirement: event.currentTarget.value })} placeholder="Optional: connect this story to a role requirement" /></label>
       </article>
     {/each}
@@ -287,10 +382,37 @@
     </div>
   </section>
 
+  <section class="panel interview-prep-section" aria-labelledby="interview-debrief-title">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">06 · AFTER THE INTERVIEW</p>
+        <h2 id="interview-debrief-title">Interview debrief and follow-up</h2>
+        <p>Capture details soon after the conversation. Separate what the interviewer actually said from your interpretation or assumptions.</p>
+      </div>
+    </div>
+    <label>Overall impression
+      <textarea rows="2" maxlength="1500" bind:value={draft.debrief.overallImpression} placeholder="How did the conversation go? What did you learn about the role and team?"></textarea>
+    </label>
+    <div class="interview-form-grid">
+      <label>Strongest moment
+        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.strongestMoment} placeholder="Which answer or example landed well?"></textarea>
+      </label>
+      <label>Challenging questions
+        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.challengingQuestions} placeholder="Which questions were difficult or unexpected?"></textarea>
+      </label>
+      <label>What to improve
+        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.improvements} placeholder="What would you prepare differently for the next round?"></textarea>
+      </label>
+      <label>Follow-up actions
+        <textarea rows="3" maxlength="1500" bind:value={draft.debrief.followUpActions} placeholder="Record promised materials, names, dates, and next steps. Add confirmed dates to Coming Up."></textarea>
+      </label>
+    </div>
+  </section>
+
   <section class="panel interview-prep-section" aria-labelledby="interview-notes-title">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">06 · PRIVATE NOTES</p>
+        <p class="eyebrow">07 · PRIVATE NOTES</p>
         <h2 id="interview-notes-title">Preparation notes</h2>
         <p>Personal reminders, topics to clarify, and details to revisit after the conversation.</p>
       </div>
@@ -331,6 +453,19 @@
   .interview-round-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
   .interview-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
   .interview-question-list { display: grid; gap: 10px; }
+  .interview-answer-review { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--mx-border); border-radius: 9px; }
+  .interview-answer-review-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .interview-answer-review-heading strong { font-size: 10px; }
+  .interview-answer-review-heading span { color: var(--mx-muted); font-size: 9px; }
+  .interview-review-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+  .interview-review-grid label { display: grid; gap: 4px; font-size: 9px; }
+  .interview-review-grid select { min-width: 0; }
+  .interview-achievement-import { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--mx-border); border-radius: 10px; }
+  .interview-achievement-import strong { font-size: 11px; }
+  .interview-achievement-import p { margin: 3px 0 0; color: var(--mx-muted); font-size: 10px; }
+  .interview-achievement-import-controls { display: flex; gap: 8px; }
+  .interview-achievement-import-controls select { flex: 1; min-width: 0; }
+  .interview-linked-achievement { margin: 0; color: var(--mx-muted); font-size: 10px; }
   .interview-question-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .interview-question-heading > div { display: flex; align-items: flex-start; gap: 8px; }
   .interview-question-heading strong { font-size: 12px; line-height: 1.5; }
@@ -356,7 +491,8 @@
   @media (max-width: 700px) {
     .interview-role-summary { align-items: flex-start; flex-direction: column; }
     .interview-progress { text-align: left; }
-    .interview-form-grid, .interview-checklist { grid-template-columns: minmax(0, 1fr); }
+    .interview-form-grid, .interview-checklist, .interview-review-grid { grid-template-columns: minmax(0, 1fr); }
+    .interview-achievement-import-controls { flex-direction: column; }
     .interview-save-row { align-items: stretch; flex-direction: column; }
     .interview-save-row button { width: 100%; }
   }

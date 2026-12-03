@@ -1,4 +1,5 @@
 <script lang="ts">
+  // oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import { onMount } from 'svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
@@ -167,8 +168,8 @@
     }
   }
 
-  function unlinkProviderItem(providerAccountId: string) {
-    pendingProviderUnlink = providerLinks.find((link) => link.providerAccountId === providerAccountId) ?? null;
+  function unlinkProviderItem(accountIdToUnlink: string) {
+    pendingProviderUnlink = providerLinks.find((link) => link.accountId === accountIdToUnlink) ?? null;
     providerUnlinkDialogOpen = pendingProviderUnlink !== null;
   }
 

@@ -1,6 +1,5 @@
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
-import { fetchApprovedSourceText } from './public-pages.js';
 import { decodeTextEntities } from './text-entities.js';
 
 function decodeXmlText(value: string): string {
@@ -70,13 +69,24 @@ export function parseJazzHrXmlFeed(config: SourceConfig, xml: string, companySlu
   return result;
 }
 
-export async function fetchJazzHrJobs(config: SourceConfig, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+type ApprovedSourceTextFetcher = (
+  config: SourceConfig,
+  endpointValue: string,
+  expectedHost: string,
+  responseFormat?: 'xml' | 'html'
+) => Promise<{ body: string; contentType: string; status: number }>;
+
+export async function fetchJazzHrJobs(
+  config: SourceConfig,
+  fetchApprovedText: ApprovedSourceTextFetcher,
+  diagnostics?: SourceFetchDiagnostics
+): Promise<RemoteJob[]> {
   const board = new URL(config.identifier);
   if (!board.hostname.endsWith('.applytojob.com')) throw new Error('JazzHR source must use an applytojob.com employer career host.');
   const slug = board.hostname.slice(0, -'.applytojob.com'.length);
   if (!/^[a-z0-9][a-z0-9-]{0,79}$/i.test(slug)) throw new Error('JazzHR company slug is invalid.');
   const endpoint = 'https://app.jazz.co/feeds/export/jobs/' + encodeURIComponent(slug);
-  const feed = await fetchApprovedSourceText(config, endpoint, 'app.jazz.co');
+  const feed = await fetchApprovedText(config, endpoint, 'app.jazz.co');
   return parseJazzHrXmlFeed(config, feed.body, slug, diagnostics);
 }
 
@@ -117,7 +127,11 @@ export function parseNeogovRssFeed(config: SourceConfig, xml: string, diagnostic
   });
 }
 
-export async function fetchNeogovJobs(config: SourceConfig, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
+export async function fetchNeogovJobs(
+  config: SourceConfig,
+  fetchApprovedText: ApprovedSourceTextFetcher,
+  diagnostics?: SourceFetchDiagnostics
+): Promise<RemoteJob[]> {
   const board = new URL(config.identifier);
   const parts = board.pathname.split('/').filter(Boolean);
   const index = parts.findIndex((part) => part.toLowerCase() === 'careers');
@@ -125,6 +139,6 @@ export async function fetchNeogovJobs(config: SourceConfig, diagnostics?: Source
   if (!agency || !/^[a-z0-9][a-z0-9_-]{0,79}$/i.test(agency)) throw new Error('NEOGOV GovernmentJobs URL must include its agency slug.');
   const feed = new URL('/SearchEngine/JobsFeed', board.origin);
   feed.searchParams.set('agency', agency);
-  const response = await fetchApprovedSourceText(config, feed.toString(), board.hostname);
+  const response = await fetchApprovedText(config, feed.toString(), board.hostname);
   return parseNeogovRssFeed(config, response.body, diagnostics);
 }

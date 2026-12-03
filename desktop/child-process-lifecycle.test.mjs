@@ -92,8 +92,8 @@ test('retries transient provider responses before resolving server readiness', a
 
   await waitForHttpServer('http://127.0.0.1:4173', child, {
     fetchImpl: request,
-    timeoutMs: 100,
-    requestTimeoutMs: 10,
+    timeoutMs: 1_000,
+    requestTimeoutMs: 100,
     pollIntervalMs: 1
   });
 

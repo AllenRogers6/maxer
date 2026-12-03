@@ -7,6 +7,7 @@ import { normalizeJobDescription, parseJobContent, parseJobRequirements, type Pa
 import { normalizeMatchingText as normalizeSearchText, containsMatchingPhrase as containsPhrase, skillEquivalentPhrases as skillPhrases, splitSkillList as splitSkills, matchesRequirementPhrase, scoreRequirementEvidence, type RequirementSignal } from './resume-matching.js';
 import { buildStructuredResumeEntries, normalizeStructuredResumeProfile } from './structured-resume.js';
 import { recordProgressEvent } from './gamification.js';
+import { getOnetOccupationSkillProfile } from './recommendation-platform.js';
 
 export interface TailoringJob {
   id: string;
@@ -42,6 +43,15 @@ interface TailoringExperienceEvidence {
   priority: number;
 }
 
+interface TailoringProfileRecordEvidence {
+  section: 'projects' | 'volunteer' | 'awards';
+  sourceEntryId?: string;
+  text: string;
+  relevanceScore: number;
+  matchedRequirements: string[];
+  priority: number;
+}
+
 interface TailoringRequirementCoverage {
   requirement: string;
   category: 'required' | 'responsibility' | 'experience' | 'education' | 'certification' | 'skill' | 'preferred' | 'eligibility';
@@ -55,14 +65,16 @@ interface TailoringAnalysis {
   otherProfileSkills: string[];
   jobTermsNotFoundInProfile: string[];
   experienceEvidence: TailoringExperienceEvidence[];
+  profileRecordEvidence?: TailoringProfileRecordEvidence[];
   requirementCoverage: TailoringRequirementCoverage[];
   hasJobDescription: boolean;
+  skillMatchBasis?: 'job_description' | 'onet_occupation_profile' | 'title_only';
   requirements: ParsedJobRequirements;
   parserVersion?: string;
   intensity?: 'standard' | 'extreme';
   template?: 'ats' | 'modern' | 'compact' | 'executive';
   changeBudget?: { totalUnits: number; maximumChangedUnits: number; changedUnits: number; percentageLimit: number };
-  changeDiff?: Array<{ section: 'skills' | 'experience'; before: string; after: string }>;
+  changeDiff?: Array<{ section: 'skills' | 'experience' | 'projects' | 'volunteer' | 'awards'; before: string; after: string }>;
 }
 
 export interface ResumeTailoring {
@@ -132,13 +144,8 @@ function scoreExperienceLine(value: string, signals: RequirementSignal[]): { sco
   return scoreRequirementEvidence(value, signals);
 }
 
-function tailorExperienceOrder(
-  experience: string,
-  requirements: ParsedJobRequirements,
-  sourceIds = new Map<string, string>(),
-  maxChangedUnits = Number.MAX_SAFE_INTEGER
-): { text: string; evidence: TailoringExperienceEvidence[]; changedUnits: number } {
-  const signals: RequirementSignal[] = [
+function buildRequirementSignals(requirements: ParsedJobRequirements): RequirementSignal[] {
+  return [
     ...requirements.required.map((text) => ({ text, weight: 5 })),
     ...requirements.experience.map((text) => ({ text, weight: 4 })),
     ...requirements.responsibilities.map((text) => ({ text, weight: 3 })),
@@ -147,6 +154,68 @@ function tailorExperienceOrder(
     ...requirements.certifications.map((text) => ({ text, weight: 2 })),
     ...requirements.preferred.map((text) => ({ text, weight: 1 }))
   ];
+}
+
+function splitProfileRecords(value: string): string[] {
+  return value.replace(/\r\n?/g, '\n')
+    .split(/\n[ \t]*\n+/)
+    .map((block) => block.trim())
+    .filter(Boolean);
+}
+
+function prioritizeProfileRecords(
+  section: TailoringProfileRecordEvidence['section'],
+  value: string,
+  requirements: ParsedJobRequirements,
+  maxChangedUnits: number,
+  sourceIds: Map<string, string>
+): { text: string; evidence: TailoringProfileRecordEvidence[]; changedUnits: number } {
+  const blocks = splitProfileRecords(value);
+  const signals = buildRequirementSignals(requirements);
+  const records = blocks.map((text, originalIndex) => ({
+    text,
+    originalIndex,
+    ...scoreRequirementEvidence(text, signals)
+  }));
+  const arranged = [...records];
+  const ranked = records.toSorted((left, right) =>
+    right.score - left.score || left.originalIndex - right.originalIndex
+  );
+  let changedUnits = 0;
+
+  for (let targetIndex = 0; targetIndex < ranked.length && changedUnits < maxChangedUnits; targetIndex += 1) {
+    const desired = ranked[targetIndex];
+    if (!desired || desired.score <= 0) break;
+    const currentIndex = arranged.findIndex((item) => item.originalIndex === desired.originalIndex);
+    if (currentIndex <= targetIndex) continue;
+    const [moving] = arranged.splice(currentIndex, 1);
+    if (!moving) continue;
+    arranged.splice(targetIndex, 0, moving);
+    changedUnits += 1;
+  }
+
+  const text = changedUnits ? arranged.map((item) => item.text).join('\n\n') : value;
+  const evidence = arranged.slice(0, 80).map((item, index) => {
+    const sourceEntryId = sourceIds.get(section + ':' + item.originalIndex);
+    return {
+      section,
+      ...(sourceEntryId ? { sourceEntryId } : {}),
+      text: item.text,
+      relevanceScore: Math.round(item.score * 100) / 100,
+      matchedRequirements: item.matched,
+      priority: index + 1
+    };
+  });
+  return { text, evidence, changedUnits };
+}
+
+function tailorExperienceOrder(
+  experience: string,
+  requirements: ParsedJobRequirements,
+  sourceIds = new Map<string, string>(),
+  maxChangedUnits = Number.MAX_SAFE_INTEGER
+): { text: string; evidence: TailoringExperienceEvidence[]; changedUnits: number } {
+  const signals = buildRequirementSignals(requirements);
   const output: string[] = [];
   const evidence: TailoringExperienceEvidence[] = [];
   let changedUnits = 0;
@@ -393,21 +462,31 @@ function buildRequirementCoverage(
 }
 
 function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intensity: 'standard' | 'extreme', template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern'): { content: TailoredResumeContent; analysis: TailoringAnalysis } {
+  const sourceProfile = profile;
   profile = normalizeStructuredResumeProfile(profile);
   const structuredEntries = buildStructuredResumeEntries(profile);
   const sourceIds = new Map(structuredEntries.filter((entry) => entry.entryType === 'experience_bullet')
     .map((entry) => [normalizeSearchText(entry.sourceText.replace(/^\s*[•●▪◦*-]\s+/, '')), entry.id]));
+  const profileRecordSourceIds = new Map(structuredEntries
+    .filter((entry) => entry.entryType === 'project' || entry.entryType === 'volunteer' || entry.entryType === 'award')
+    .map((entry) => [entry.section + ':' + entry.sortOrder, entry.id]));
+  const hasJobDescription = Boolean(job.descriptionText?.trim());
   const jobText = [job.title, job.descriptionText ?? ''].join('\n');
   const parsedJob = parseJobContent(job.descriptionText, { title: job.title });
   const requirements: ParsedJobRequirements = parsedJob;
+  const roleSkillProfile = hasJobDescription ? null : getOnetOccupationSkillProfile(job.title);
   const requiredText = [
     ...requirements.required, ...requirements.experience,
     ...requirements.education, ...requirements.certifications, ...requirements.skills
   ].join('\n');
   const preferredText = requirements.preferred.join('\n');
   const skills = splitSkills(profile.skills);
-  const skillScore = (skill: string): number =>
-    phraseMatchesAny(jobText, skillPhrases(skill)) ? 1 : 0;
+  const skillScore = (skill: string): number => {
+    if (phraseMatchesAny(jobText, skillPhrases(skill))) return 100;
+    if (!roleSkillProfile?.skills.length) return 0;
+    return roleSkillProfile.skills.reduce((best, roleSkill) =>
+      matchesRequirementPhrase(roleSkill.name, skill) ? Math.max(best, roleSkill.importanceScore) : best, 0);
+  };
   const requiredMatch = (skill: string) => phraseMatchesAny(requiredText, skillPhrases(skill));
   const preferredMatch = (skill: string) => phraseMatchesAny(preferredText, skillPhrases(skill));
   const matchedSkills = skills.filter((skill) => skillScore(skill) > 0)
@@ -419,7 +498,10 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
   const otherProfileSkills = skills.filter((skill) => !matchedSkills.includes(skill));
   const desiredSkills = [...matchedSkills, ...otherProfileSkills];
   const totalBulletUnits = (profile.experience.match(/^\s*[•●▪◦*-]\s+/gm) ?? []).length;
-  const totalUnits = skills.length + totalBulletUnits;
+  const projectUnits = splitProfileRecords(sourceProfile.projects ?? '').length;
+  const volunteerUnits = splitProfileRecords(sourceProfile.volunteerExperience ?? '').length;
+  const awardUnits = splitProfileRecords(sourceProfile.awards ?? '').length;
+  const totalUnits = skills.length + totalBulletUnits + projectUnits + volunteerUnits + awardUnits;
   const percentageLimit = intensity === 'extreme' ? 0.3 : 0.2;
   const maximumChangedUnits = Math.floor(totalUnits * percentageLimit);
   const tailoredSkills = [...skills];
@@ -437,7 +519,19 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
     }
   }
   const tailoredExperience = tailorExperienceOrder(profile.experience, requirements, sourceIds, maximumChangedUnits - changedSkillUnits);
-  const changedUnits = changedSkillUnits + tailoredExperience.changedUnits;
+  let remainingBudget = maximumChangedUnits - changedSkillUnits - tailoredExperience.changedUnits;
+  const tailoredProjects = prioritizeProfileRecords('projects', sourceProfile.projects ?? '', requirements, remainingBudget, profileRecordSourceIds);
+  remainingBudget -= tailoredProjects.changedUnits;
+  const tailoredVolunteer = prioritizeProfileRecords('volunteer', sourceProfile.volunteerExperience ?? '', requirements, remainingBudget, profileRecordSourceIds);
+  remainingBudget -= tailoredVolunteer.changedUnits;
+  const tailoredAwards = prioritizeProfileRecords('awards', sourceProfile.awards ?? '', requirements, remainingBudget, profileRecordSourceIds);
+  const changedUnits = changedSkillUnits + tailoredExperience.changedUnits +
+    tailoredProjects.changedUnits + tailoredVolunteer.changedUnits + tailoredAwards.changedUnits;
+  const profileRecordEvidence = [
+    ...tailoredProjects.evidence,
+    ...tailoredVolunteer.evidence,
+    ...tailoredAwards.evidence
+  ];
   const tailoredSkillsText = changedSkillUnits ? tailoredSkills.join('\n') : profile.skills;
   const profileText = [
     profile.summary, profile.skills, profile.experience, profile.education,
@@ -465,23 +559,28 @@ function buildContent(job: TailoringJob, profile: ExtractedResumeProfile, intens
       certifications: profile.certifications,
       city: profile.city ?? '', state: profile.state ?? '', postalCode: profile.postalCode ?? '', country: profile.country ?? '',
       linkedinUrl: profile.linkedinUrl ?? '', portfolioUrl: profile.portfolioUrl ?? '', githubUrl: profile.githubUrl ?? '', otherLinks: profile.otherLinks ?? '',
-      projects: profile.projects ?? '', volunteerExperience: profile.volunteerExperience ?? '', awards: profile.awards ?? '', languages: profile.languages ?? ''
+      projects: tailoredProjects.text, volunteerExperience: tailoredVolunteer.text, awards: tailoredAwards.text, languages: profile.languages ?? ''
     },
     analysis: {
       matchedSkills,
       otherProfileSkills,
       jobTermsNotFoundInProfile,
       experienceEvidence: tailoredExperience.evidence,
+      profileRecordEvidence,
       requirementCoverage: buildRequirementCoverage(parsedJob, profile, matchedSkills, tailoredExperience.evidence),
       parserVersion: parsedJob.parserVersion,
-      hasJobDescription: Boolean(job.descriptionText?.trim()),
+      hasJobDescription,
+      skillMatchBasis: hasJobDescription ? 'job_description' : roleSkillProfile?.skills.length ? 'onet_occupation_profile' : 'title_only',
       requirements,
       intensity,
       template,
       changeBudget: { totalUnits, maximumChangedUnits, changedUnits, percentageLimit },
       changeDiff: [
         ...(profile.skills !== tailoredSkillsText ? [{ section: 'skills' as const, before: profile.skills, after: tailoredSkillsText }] : []),
-        ...(profile.experience !== tailoredExperience.text ? [{ section: 'experience' as const, before: profile.experience, after: tailoredExperience.text }] : [])
+        ...(profile.experience !== tailoredExperience.text ? [{ section: 'experience' as const, before: profile.experience, after: tailoredExperience.text }] : []),
+        ...((sourceProfile.projects ?? '') !== tailoredProjects.text ? [{ section: 'projects' as const, before: sourceProfile.projects ?? '', after: tailoredProjects.text }] : []),
+        ...((sourceProfile.volunteerExperience ?? '') !== tailoredVolunteer.text ? [{ section: 'volunteer' as const, before: sourceProfile.volunteerExperience ?? '', after: tailoredVolunteer.text }] : []),
+        ...((sourceProfile.awards ?? '') !== tailoredAwards.text ? [{ section: 'awards' as const, before: sourceProfile.awards ?? '', after: tailoredAwards.text }] : [])
       ]
     }
   };
@@ -501,6 +600,7 @@ function parseRow(row: TailoringRow): ResumeTailoring {
     analysis: {
       ...storedAnalysis,
       experienceEvidence: storedAnalysis.experienceEvidence ?? [],
+      profileRecordEvidence: storedAnalysis.profileRecordEvidence ?? [],
       requirementCoverage: storedAnalysis.requirementCoverage ?? [],
       requirements: storedAnalysis.requirements ?? parseJobRequirements(snapshot.descriptionText),
       parserVersion: storedAnalysis.parserVersion ?? parseJobContent(snapshot.descriptionText, { title: snapshot.title }).parserVersion
@@ -524,7 +624,7 @@ export function createResumeTailoring(
   const job = getJob(jobId);
   const profile = getConfirmedResumeProfile();
   if (!profile) throw new ResumeTailoringError('Confirm a resume profile before tailoring it to a job.', 409);
-  const profileHash = createHash('sha256').update(JSON.stringify(profile)).digest('hex');
+  const profileHash = createHash('sha256').update(JSON.stringify(profile) + '\0profile-records-v2-onet-skills').digest('hex');
   const postingHash = createHash('sha256').update(JSON.stringify([
     job.title, job.employerName, job.locationText ?? '', job.descriptionText ?? '', job.manualUrl ?? ''
   ])).digest('hex');

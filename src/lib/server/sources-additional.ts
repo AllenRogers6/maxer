@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { z } from 'zod';
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
@@ -134,6 +135,50 @@ export async function fetchJobicy(_config: SourceConfig, options: SourceSearchOp
       workArrangement: /remote/i.test(location ?? '') ? 'remote' : null,
       descriptionText: textValue(job?.jobDescription) ?? textValue(job?.jobExcerpt),
       postedAt: stringValue(job?.pubDate), sourceUrl: link, applyUrl: link, hourlyPayRange
+    }];
+  });
+}
+
+export async function fetchRemotive(
+  _config: SourceConfig,
+  _options: SourceSearchOptions,
+  diagnostics?: SourceFetchDiagnostics
+): Promise<RemoteJob[]> {
+  const url = new URL('https://remotive.com/api/remote-jobs');
+  url.searchParams.set('limit', '20');
+  // Remotive recommends at most four requests per day. One stable URL and a six-hour cache enforce that cadence.
+  const response = await fetchJson(url, {}, { maxAgeMs: 6 * 60 * 60 * 1000, maxResponseBytes: 1024 * 1024 });
+  const payload = z.object({ jobs: z.array(z.unknown()).max(20) }).passthrough().safeParse(response);
+  if (!payload.success) throw new Error('Remotive response did not match the expected remote-jobs format.');
+  if (diagnostics) diagnostics.recordsSeen += payload.data.jobs.length;
+  return payload.data.jobs.flatMap((item) => {
+    const job = record(item);
+    const id = job?.id;
+    const title = stringValue(job?.title);
+    const company = stringValue(job?.company_name);
+    const sourceUrl = safeUrl(job?.url);
+    if ((typeof id !== 'string' && typeof id !== 'number') || !/^[A-Za-z0-9_-]{1,128}$/.test(String(id)) || !title || !company ||
+        !sourceUrl || new URL(sourceUrl).hostname.toLowerCase() !== 'remotive.com') {
+      if (diagnostics) diagnostics.recordsRejected++;
+      return [];
+    }
+    const jobType = stringValue(job?.job_type);
+    const postedAt = stringValue(job?.publication_date);
+    const location = stringValue(job?.candidate_required_location) ?? 'Remote';
+    return [{
+      sourceJobId: String(id),
+      title,
+      employerName: company,
+      locationText: location,
+      employmentType: employmentType(jobType),
+      employmentRelationship: relationship(jobType),
+      workArrangement: 'remote',
+      descriptionText: textValue(job?.description),
+      postedAt: postedAt && Number.isFinite(Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(postedAt) ? postedAt : postedAt + 'Z'))
+        ? new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(postedAt) ? postedAt : postedAt + 'Z').toISOString()
+        : null,
+      sourceUrl,
+      applyUrl: sourceUrl
     }];
   });
 }
@@ -582,7 +627,7 @@ export async function fetchAshby(config: SourceConfig): Promise<RemoteJob[]> {
     const identityUrl = jobUrl ?? applyUrl;
     if (!title || job?.isListed === false || !identityUrl) return [];
     const urlPath = (() => {
-      try { return new URL(identityUrl).pathname.split('/').filter(Boolean).at(-1) ?? identityUrl; }
+      try { return new URL(identityUrl).pathname.split('/').findLast(Boolean) ?? identityUrl; }
       catch { return identityUrl; }
     })();
     const secondary = Array.isArray(job?.secondaryLocations)
@@ -800,7 +845,8 @@ export async function fetchTeamtailor(config: SourceConfig): Promise<RemoteJob[]
     const id = job?.id === undefined || job?.id === null ? null : String(job.id);
     const title = stringValue(job?.title);
     if (!id || !title) return [];
-    const jobPosting = record(job?._jobposting);
+    // oxlint-disable-next-line eslint/no-underscore-dangle -- required external runtime or provider field name.
+const jobPosting = record(job?._jobposting);
     const jobLocations = Array.isArray(jobPosting?.jobLocation) ? jobPosting.jobLocation : [];
     const firstLocation = record(jobLocations[0]);
     const address = record(firstLocation?.address);
@@ -1014,7 +1060,7 @@ async function fetchPersonioXml(account: string): Promise<string> {
     });
   } catch (error) {
     if (error instanceof Error && ['HTTP 401.', 'HTTP 403.', 'HTTP 429.'].some((status) => error.message.includes(status))) {
-      throw new Error('Personio denied or throttled the request. Access denials and rate limits are never bypassed.');
+      throw new Error('Personio denied or throttled the request. Access denials and rate limits are never bypassed.', { cause: error });
     }
     throw error;
   }

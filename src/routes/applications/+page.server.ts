@@ -3,6 +3,7 @@ import { listApplications, getSearchPreferences } from '#lib/server/jobs.js';
 import { getApplicationBrowserAssistanceState } from '#lib/server/browser-assistance.js';
 import { getConfirmedResumeProfile } from '#lib/server/resumes.js';
 import { detectApplicationPlatform } from '#lib/application-platforms.js';
+import { getApplicationPlatformSupport } from '#lib/application-adapters.js';
 import { listConnectedAccounts } from '#lib/server/connected-accounts.js';
 import { getApplicationCapabilityStatus } from '#lib/server/application-automation.js';
 import { isVaultUnlocked } from '#lib/server/vault.js';
@@ -23,7 +24,7 @@ export const load: PageServerLoad = ({ locals }) => {
       attachDocuments: getApplicationCapabilityStatus(application.id, 'attach_documents'),
       submit: getApplicationCapabilityStatus(application.id, 'submit')
     };
-    return { ...application, preparation: getApplicationPreparationReview(application.id), autoApplyState: getApplicationAutoApplyState(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: Boolean(browser.session && !['interrupted','stopped'].includes(browser.session.status)), browserAssistanceHeadless: browser.session?.headless ?? false, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: browser.provider ?? platform.id, browserPermissions };
+    return { ...application, preparation: getApplicationPreparationReview(application.id), autoApplyState: getApplicationAutoApplyState(application.id), browserAssistanceSupported: browser.supported, browserAssistanceActive: Boolean(browser.session && !['interrupted','stopped'].includes(browser.session.status)), browserAssistanceHeadless: browser.session?.headless ?? false, browserApplicationUrl: browser.url ?? application.browserApplicationUrl, applicationPlatform: platform.label, browserProvider: browser.provider ?? platform.id, browserSupport: getApplicationPlatformSupport(browser.provider ?? (browser.supported || platform.id !== 'custom' ? platform.id : null)), browserPermissions };
   });
   return { applications, accounts: listConnectedAccounts(), vaultUnlocked: isVaultUnlocked(), hasConfirmedResumeProfile: getConfirmedResumeProfile() !== null, autoTailorApplications: getSearchPreferences().autoTailorApplications ?? false, browserHeadless: getSearchPreferences().browserHeadless ?? false, workflowPreferences: getApplicationWorkflowPreferences() };
 };

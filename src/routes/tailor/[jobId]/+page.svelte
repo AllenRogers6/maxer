@@ -11,12 +11,14 @@ type Content = { fullName:string; email:string; phone:string; location:string; t
 type Analysis = {
   matchedSkills:string[];
   changeBudget?: { totalUnits:number; maximumChangedUnits:number; changedUnits:number; percentageLimit:number };
-  changeDiff?: Array<{ section:'skills'|'experience'; before:string; after:string }>;
+  changeDiff?: Array<{ section:'skills'|'experience'|'projects'|'volunteer'|'awards'; before:string; after:string }>;
+  profileRecordEvidence?: Array<{section:'projects'|'volunteer'|'awards'; text:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
   otherProfileSkills:string[];
   jobTermsNotFoundInProfile:string[];
   experienceEvidence?: Array<{text:string; sourceEntryId?:string; relevanceScore:number; matchedRequirements:string[]; priority:number}>;
   requirementCoverage?: Array<{requirement:string; category:string; supported:boolean; status?:'supported'|'not_supported'|'unknown'; evidence:string[]}>;
   hasJobDescription:boolean;
+  skillMatchBasis?:'job_description'|'onet_occupation_profile'|'title_only';
   requirements?: { required:string[]; preferred:string[]; responsibilities:string[]; benefits:string[]; compensation:string[]; experience:string[]; education:string[]; certifications:string[]; skills:string[] };
   intensity?:'standard'|'extreme'
 };
@@ -43,25 +45,43 @@ let errorMessage = '';
 let notice = '';
 let revisions: Revision[] = data.revisions;
 let viewingRevision: Revision | null = null;
+type AiSectionId = 'summary'|'experience'|'skills'|'education'|'certifications'|'projects'|'volunteer'|'awards'|'languages';
+type AiSuggestion = { section: AiSectionId; field: keyof Content; title: string; before: string; after: string; provider: string };
+const aiSectionOptions: Array<{ id: AiSectionId; field: keyof Content; title: string; description: string }> = [
+  { id: 'summary', field: 'summary', title: 'Professional summary', description: 'Positioning, relevance, and concise wording' },
+  { id: 'experience', field: 'experience', title: 'Work experience', description: 'Improve existing bullets without changing roles, dates, or facts' },
+  { id: 'skills', field: 'skills', title: 'Skills', description: 'Reorder existing skills by relevance; no additions or renaming' },
+  { id: 'education', field: 'education', title: 'Education', description: 'Clarify existing education details' },
+  { id: 'certifications', field: 'certifications', title: 'Certifications and licenses', description: 'Clarify existing credentials without inventing them' },
+  { id: 'projects', field: 'projects', title: 'Projects and selected work', description: 'Explain your existing role, tools, and outcomes more clearly' },
+  { id: 'volunteer', field: 'volunteerExperience', title: 'Volunteer experience', description: 'Improve the presentation of your existing service' },
+  { id: 'awards', field: 'awards', title: 'Awards and honors', description: 'Clarify existing recognition and its context' },
+  { id: 'languages', field: 'languages', title: 'Languages', description: 'Improve clarity without overstating proficiency' }
+];
 let aiConsent = false;
+let aiSelectedSections: AiSectionId[] = [];
+let aiSelectionInitialized = false;
+let aiInstruction = 'Improve the selected sections for this role. Make them specific, concise, natural, and relevant while preserving every supported fact.';
+let aiSuggestions: AiSuggestion[] = [];
+let aiAcceptedSections: AiSectionId[] = [];
+let aiEnhancementProvider = '';
+let aiSectionErrors: Array<{ section: AiSectionId; error: string; code?: string }> = [];
 let requirementExtractionBusy = false;
 let evidenceSuggestions: EvidenceSuggestion[] = [];
 let evidenceSuggestionsBusy = false;
 let evidenceSuggestionsError = '';
 let requirementExtractionError = '';
 let requirementExtraction: { source:'local-ai'|'deterministic-fallback'; requirements:ExtractedRequirement[]; parserVersion:string } | null = null;
-let aiSuggestion: Content | null = null;
-let aiSummaryAccepted = false;
-let aiBulletAccepted: boolean[] = [];
-let aiBulletChanges: Array<{ lineIndex: number; original: string; proposed: string }> = [];
-$: aiBulletChanges = draft && aiSuggestion
-  ? (() => {
-      const suggestedLines = aiSuggestion.experience.split(/\r?\n/);
-      return draft.experience.split(/\r?\n/).map((original, lineIndex) => ({
-        lineIndex, original, proposed: suggestedLines[lineIndex] ?? original
-      })).filter((item) => /^\s*[•●▪◦*-]\s+/.test(item.original) && item.original !== item.proposed);
-    })()
+$: if (draft && !aiSelectionInitialized) {
+  aiSelectedSections = aiSectionOptions
+    .filter((section) => data.aiSectionPermissions[section.id] && String(draft?.[section.field] ?? '').trim())
+    .map((section) => section.id);
+  aiSelectionInitialized = true;
+}
+$: availableAiSections = draft
+  ? aiSectionOptions.filter((section) => data.aiSectionPermissions[section.id] && String(draft?.[section.field] ?? '').trim())
   : [];
+$: selectedAiSectionCount = aiSelectedSections.filter((id) => availableAiSections.some((section) => section.id === id)).length;
 let intensity: 'standard' | 'extreme' = 'standard';
 let template: 'ats' | 'modern' | 'compact' | 'executive' = 'modern';
 let atsReport: AtsReport | null = null;
@@ -73,7 +93,15 @@ let cjkLocale: 'auto' | 'ja' | 'ko' | 'zh-Hans' | 'zh-Hant' = 'auto';
 $: if (atsReport && atsReport.template !== template) atsReport = null;
 $: revisions = data.revisions;
 
-function startEdit() { if (current) { draft = {...current.content}; analysis = current.analysis; aiSuggestion = null; stage = 'edit'; } }
+function startEdit() {
+  if (!current) return;
+  draft = { ...current.content };
+  analysis = current.analysis;
+  aiSuggestions = [];
+  aiAcceptedSections = [];
+  aiSelectionInitialized = false;
+  stage = 'edit';
+}
 async function runAtsLint() {
   if (!current) return;
   atsLintBusy = true; errorMessage = ''; atsReport = null;
@@ -151,7 +179,14 @@ async function generate() {
     const response = await fetch('/api/jobs/' + data.job.id + '/tailor', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({intensity,template})});
     const result = await response.json() as {tailoring?:RecordItem; error?:string};
     if (!response.ok || !result.tailoring) throw new Error(result.error ?? 'Could not generate the draft.');
-    current = result.tailoring; draft = {...result.tailoring.content}; analysis = result.tailoring.analysis; atsReport = null; aiSuggestion = null; aiBulletAccepted = []; stage = 'edit';
+    current = result.tailoring;
+    draft = { ...result.tailoring.content };
+    analysis = result.tailoring.analysis;
+    atsReport = null;
+    aiSuggestions = [];
+    aiAcceptedSections = [];
+    aiSelectionInitialized = false;
+    stage = 'edit';
     await invalidateAll();
     notice = 'Draft generated from your confirmed profile. Review and correct every section.';
   } catch (error) { errorMessage = error instanceof Error ? error.message : 'Could not generate the draft.'; }
@@ -199,41 +234,82 @@ async function findPossibleResumeEvidence() {
     evidenceSuggestionsBusy = false;
   }
 }
-async function improveWithAI() {
-  if ((data.aiRequiresConsent && !aiConsent) || !current || !draft || !data.aiProviderAvailable) return;
-  if (!(await persist('draft'))) return;
-  busy = true; errorMessage = ''; notice = '';
-  try {
-    const response = await fetch('/api/ai/improve', {
-      method:'POST', headers:{'content-type':'application/json'},
-      body:JSON.stringify({documentType:'resume',documentId:current.id,consent:true})
-    });
-    const result = await response.json() as {content?:Content; error?:string};
-    if (!response.ok || !result.content) throw new Error(result.error ?? 'AI assistance failed.');
-    aiSuggestion = result.content;
-    aiSummaryAccepted = false;
-    aiBulletAccepted = result.content.experience.split(/\r?\n/).map(() => false);
-    aiConsent = false;
-    notice = 'AI suggestions are ready. Accept only the summary and bullets you want to keep.';
-  } catch (error) { errorMessage = error instanceof Error ? error.message : 'AI assistance failed.'; }
-  finally { busy = false; }
-}
-async function applyAiSuggestions() {
-  if (!draft || !aiSuggestion) return;
-  const lines = draft.experience.split(/\r?\n/);
-  const proposed = aiSuggestion.experience.split(/\r?\n/);
-  for (let index = 0; index < lines.length; index += 1) {
-    const currentLine = lines[index];
-    if (aiBulletAccepted[index] && currentLine !== undefined) lines[index] = proposed[index] ?? currentLine;
+async function enhanceWithAI() {
+  if (!current || !draft || !data.aiProviderAvailable || !selectedAiSectionCount) return;
+  if (data.aiRequiresConsent && !aiConsent) return;
+  if (aiInstruction.trim().length < 5 || aiInstruction.trim().length > 1200) {
+    errorMessage = 'Describe the improvement in 5 to 1,200 characters.';
+    return;
   }
-  draft = {
-    ...draft,
-    summary: aiSummaryAccepted ? aiSuggestion.summary : draft.summary,
-    experience: lines.join('\n')
-  };
-  aiSuggestion = null;
-  aiBulletAccepted = [];
-  if (await persist('draft')) notice = 'Accepted AI changes were saved as a new draft version.';
+  if (!(await persist('draft'))) return;
+  busy = true;
+  errorMessage = '';
+  notice = '';
+  aiSuggestions = [];
+  aiAcceptedSections = [];
+  aiSectionErrors = [];
+  try {
+    const response = await fetch('/api/resume-tailorings/' + current.id + '/enhance', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sections: aiSelectedSections, instruction: aiInstruction.trim(), consent: true })
+    });
+    const result = await response.json() as {
+      suggestions?: AiSuggestion[];
+      error?: string;
+      completedSections?: AiSectionId[];
+      failures?: Array<{ section: AiSectionId; error: string; code?: string }>;
+    };
+    if (!response.ok && !result.suggestions?.length) {
+      const completed = result.completedSections?.length
+        ? ' Completed before the failure: ' + result.completedSections.join(', ') + '.'
+        : '';
+      const failures = result.failures?.map((failure) => {
+        const title = aiSectionOptions.find((section) => section.id === failure.section)?.title ?? failure.section;
+        return title + (failure.code ? ' (' + failure.code.replaceAll('_', ' ') + ')' : '') + ': ' + failure.error;
+      }).join(' ');
+      throw new Error((failures || result.error || 'AI enhancement could not be completed.') + completed);
+    }
+    aiSuggestions = result.suggestions ?? [];
+    aiSectionErrors = result.failures ?? [];
+    aiEnhancementProvider = aiSuggestions[0]?.provider ?? data.aiProviderLabel;
+    aiConsent = false;
+    notice = aiSuggestions.length
+      ? aiSuggestions.length + ' section suggestion(s) are ready. Nothing has been changed; review and accept each section below.'
+      : 'No suggestions were returned. Your draft remains unchanged.';
+  } catch (error) {
+    errorMessage = error instanceof Error ? error.message : 'AI enhancement failed. Your draft has not been changed.';
+  } finally {
+    busy = false;
+  }
+}
+
+function selectAllAvailableAiSections() {
+  aiSelectedSections = availableAiSections.map((section) => section.id);
+}
+
+function clearAiSectionSelection() {
+  aiSelectedSections = [];
+}
+
+async function applyAiSuggestions() {
+  if (!draft || !aiSuggestions.length || !aiAcceptedSections.length) return;
+  const accepted = new Set(aiAcceptedSections);
+  const nextDraft = { ...draft };
+  let applied = 0;
+  for (const suggestion of aiSuggestions) {
+    if (!accepted.has(suggestion.section)) continue;
+    nextDraft[suggestion.field] = suggestion.after;
+    applied += 1;
+  }
+  if (!applied) return;
+  draft = nextDraft;
+  aiSuggestions = [];
+  aiAcceptedSections = [];
+  aiSectionErrors = [];
+  if (await persist('draft')) {
+    notice = 'Saved ' + applied + ' accepted AI section change(s) as a new draft version. Review the updated resume before confirming it.';
+  }
 }
 async function generatePagePlan() {
   if (!draft || !current) return;
@@ -326,17 +402,17 @@ async function confirmVersion() {
 </script>
 
 <svelte:head>
-  <title>Tailor resume · {data.job.title} · Maxer</title>
+  <title>Tailor your resume · {data.job.title} · Maxer</title>
   <meta name="description" content="Create, review, and version a job-specific resume using supported facts from your confirmed profile." />
 </svelte:head>
 <main class="content standalone tailor-page">
   <PageHeader
-    title="Job-specific resume"
+    title="Tailor your resume"
     description={data.job.title + ' · ' + data.job.employerName + ' · ' + (data.job.locationText ?? 'Location not disclosed')}
   >
     <svelte:fragment slot="actions">
 
-    <a  class="secondary" href="/applications">Applications</a>
+    <a class="secondary" href="/tailor">All saved jobs</a>
     <a  class="quiet-button" href={'/cover-letters/' + data.job.id}>Cover letter</a>
     {#if current}<Badge  tone={current.status === 'confirmed' ? 'success' : 'warning'}>{current.status === 'confirmed' ? 'Confirmed version' : 'Draft saved'}</Badge>{/if}
     </svelte:fragment>
@@ -406,7 +482,13 @@ async function confirmVersion() {
 <section class="panel section">
         <h2>Profile match analysis</h2>
         <p class="fine-print">Tailoring mode: {(analysis.intensity ?? 'standard') === 'extreme' ? 'Extreme' : 'Standard'}</p>
-        <h3>Confirmed skills found in posting</h3><p>{analysis.matchedSkills.join(' · ') || 'No exact matches found.'}</p>
+        <h3>{analysis.skillMatchBasis === 'onet_occupation_profile' ? 'Skills aligned with occupational profile' : analysis.hasJobDescription ? 'Confirmed skills found in posting' : 'Skills matched to role title'}</h3>
+        <p>{analysis.matchedSkills.join(' · ') || 'No matches found.'}</p>
+        {#if analysis.skillMatchBasis === 'onet_occupation_profile'}
+          <p class="fine-print">This posting has no job description. These skills are prioritized using a local O*NET occupational profile, not employer-stated requirements. Verify them against the actual posting.</p>
+        {:else if !analysis.hasJobDescription}
+          <p class="fine-print">This posting has no job description or available occupational skill profile. Matching is based on its title and available metadata only.</p>
+        {/if}
         <h3>Other confirmed skills</h3><p>{analysis.otherProfileSkills.join(' · ') || 'None'}</p>
         <h3>Posting terms not found in profile</h3>
         <p>{analysis.jobTermsNotFoundInProfile.join(' · ') || 'No tracked gaps found.'}</p>
@@ -436,6 +518,22 @@ async function confirmVersion() {
           {#each analysis.experienceEvidence.slice(0, 12) as item}
             <li><strong>{item.text}</strong>
               {#if item.matchedRequirements.length}<p class="fine-print">Relevant to: {item.matchedRequirements.join(' · ')}</p>{:else}<p class="fine-print">Retained from your profile; no direct requirement match was detected.</p>{/if}
+            </li>
+          {/each}
+        </ol>
+      {/if}
+      {#if analysis.profileRecordEvidence?.length}
+        <h3>Projects, volunteer experience, and awards</h3>
+        <p class="fine-print">Complete records are ranked against this posting. When the change budget allows, Maxer moves relevant records higher without rewriting their titles, dates, links, or details.</p>
+        <ol>
+          {#each analysis.profileRecordEvidence as item}
+            <li>
+              <strong>{item.section === 'projects' ? 'Project' : item.section === 'volunteer' ? 'Volunteer experience' : 'Award'} · {item.text.split('\n')[0]}</strong>
+              {#if item.matchedRequirements.length}
+                <p class="fine-print">Relevant to: {item.matchedRequirements.join(' · ')} · relevance {item.relevanceScore.toFixed(2)}</p>
+              {:else}
+                <p class="fine-print">No direct requirement match detected · retained from the confirmed profile</p>
+              {/if}
             </li>
           {/each}
         </ol>
@@ -490,7 +588,7 @@ async function confirmVersion() {
           <h3>Tailoring change budget</h3>
           <p class="fine-print">Moved {analysis.changeBudget.changedUnits} of {analysis.changeBudget.totalUnits} reorderable items · cap {Math.round(analysis.changeBudget.percentageLimit * 100)}% ({analysis.changeBudget.maximumChangedUnits} items).</p>
           {#each analysis.changeDiff ?? [] as change}
-            <h4>{change.section === 'skills' ? 'Skills' : 'Experience'} · base versus tailored</h4>
+            <h4>{(change.section === 'skills' ? 'Skills' : change.section === 'experience' ? 'Experience' : change.section === 'projects' ? 'Projects' : change.section === 'volunteer' ? 'Volunteer experience' : 'Awards')} · base versus tailored</h4>
             <DocumentDiff before={change.before} after={change.after} />
           {/each}
         </section>
@@ -651,42 +749,110 @@ async function confirmVersion() {
           {/if}
         </section>
         {#if data.aiProviderAvailable}
-          <div class="section">
-            <p class="eyebrow">{data.aiProviderLabel === 'Local AI' ? 'ON-DEVICE AI' : 'OPTIONAL EXTERNAL AI'}</p>
-            {#if data.aiProviderLabel === 'Local AI'}
-              <p class="fine-print">Runs on this device. Your resume, job description, and draft stay on this device. {#if data.aiSearchEnabled}Your optional local SearXNG connection may add employer and role context; it does not send your resume to the search provider.{:else}No search results are sent to the model.{/if} The model unloads after a short idle period.</p>
-              <button class="secondary" type="button" onclick={improveWithAI} disabled={busy}>Improve draft with local AI</button>
-            {:else}
-              <p class="fine-print">If you consent, Maxer sends only relevant profile evidence (summary, skills, experience, education, certifications, projects, volunteer experience, awards, and languages), the job posting, and editable resume sections (summary, skills, and experience) to OpenAI. Your name, email, phone, address, links, education, certifications, and other protected document fields are kept local and reattached after the response. No search results are sent for resume editing. The exact request is recorded by provider, data categories, payload hash, and outcome. Nothing is sent until you check the box and click the button.</p>
-              <label class="check-option"><input type="checkbox" bind:checked={aiConsent} /> I consent to send these details to OpenAI for this one request.</label>
-              <button class="secondary" type="button" onclick={improveWithAI} disabled={busy || !aiConsent}>Improve draft with AI</button>
-            {/if}
-          </div>
-        {/if}
-        {#if aiSuggestion}
-          <section class="application-preparation" aria-live="polite">
-            <h3>Review AI suggestions</h3>
-            <p class="fine-print">Each experience bullet was generated and checked separately. A second factual-audit pass required profile evidence quotes; this reduces unsupported claims but does not replace your review.</p>
-            {#if aiSuggestion.summary !== draft.summary}
-              <label class="check-option"><input type="checkbox" bind:checked={aiSummaryAccepted} /> Accept the suggested professional summary</label>
-              <DocumentDiff before={draft.summary} after={aiSuggestion.summary} />
-            {/if}
-            {#each aiBulletChanges as item, index}
-              <div class="application-preparation">
-                <label class="check-option"><input type="checkbox" bind:checked={aiBulletAccepted[item.lineIndex]} /> Accept this experience bullet</label>
-                <DocumentDiff before={item.original} after={item.proposed} />
+          <section class="ai-tailoring-workspace" aria-labelledby="ai-tailoring-heading">
+            <div class="ai-tailoring-heading">
+              <div>
+                <p class="eyebrow">{data.aiProviderLabel === 'Local AI' ? 'ON-DEVICE AI' : 'OPTIONAL EXTERNAL AI'}</p>
+                <h3 id="ai-tailoring-heading">Enhance selected sections</h3>
+                <p class="fine-print">Choose exactly which existing sections to improve. Maxer sends only selected section text, the relevant source-profile evidence permitted by AI Settings, and saved job context when enabled there. Contact details and untouched sections are not sent.</p>
               </div>
-            {/each}
-            {#if aiSuggestion.summary === draft.summary && aiBulletChanges.length === 0}
-              <p class="fine-print">The AI did not produce any changes to the summary or experience bullets.</p>
-            {/if}
-            <div class="job-actions">
-              <button class="primary" type="button" onclick={applyAiSuggestions} disabled={busy}>Save accepted suggestions</button>
-              <button class="secondary" type="button" onclick={() => aiSuggestion = null} disabled={busy}>Discard suggestions</button>
+              <Badge tone="neutral">{data.aiProviderLabel}</Badge>
             </div>
+            <div class="ai-tailoring-privacy">
+              <Icon name="verified_user" size={19} />
+              <p>
+                {#if data.aiProviderLabel === 'Local AI'}
+                  Processing runs on this device. The optional local search integration is not used as candidate evidence.
+                {:else}
+                  External AI is optional. Nothing is sent until you approve the request below. Maxer records provider, enabled data categories, request hashes, and outcome.
+                {/if}
+                Suggestions are checked against the saved source profile. Nothing edits your draft automatically.
+              </p>
+            </div>
+            {#if availableAiSections.length === 0}
+              <p class="ai-tailoring-empty">No populated resume sections are currently permitted for AI editing. Add source content or review AI data-access and editing permissions in <a class="text-link" href="/preferences">Preferences</a>.</p>
+            {:else}
+              <div class="ai-section-picker-heading">
+                <div><strong>Sections to enhance</strong><span>{selectedAiSectionCount} selected · {availableAiSections.length} available</span></div>
+                <div class="ai-section-picker-actions">
+                  <button type="button" class="quiet-button" onclick={selectAllAvailableAiSections} disabled={busy}>Select all</button>
+                  <button type="button" class="quiet-button" onclick={clearAiSectionSelection} disabled={busy}>Clear</button>
+                </div>
+              </div>
+              <div class="ai-section-picker">
+                {#each aiSectionOptions as section (section.id)}
+                  {@const populated = String(draft?.[section.field] ?? '').trim().length > 0}
+                  {@const permitted = data.aiSectionPermissions[section.id]}
+                  <label class:unavailable={!permitted || !populated} class="ai-section-option">
+                    <input type="checkbox" bind:group={aiSelectedSections} value={section.id} disabled={busy || !permitted || !populated} />
+                    <span class="ai-section-option-copy">
+                      <strong>{section.title}</strong>
+                      <small>{!permitted ? 'Disabled by your AI data-access settings' : !populated ? 'No source content to enhance' : section.description}</small>
+                    </span>
+                  </label>
+                {/each}
+              </div>
+              <label class="ai-instruction" for="ai-tailoring-instruction">
+                Editing direction
+                <textarea id="ai-tailoring-instruction" bind:value={aiInstruction} rows="3" maxlength="1200" disabled={busy}
+                  placeholder="Example: Make the selected sections clearer and more relevant to this job while keeping the wording natural."></textarea>
+                <span>5–1,200 characters. The instruction guides style and relevance; it cannot override factual safeguards.</span>
+              </label>
+              {#if data.aiRequiresConsent}
+                <label class="check-option ai-external-consent">
+                  <input type="checkbox" bind:checked={aiConsent} disabled={busy} />
+                  I approve sending the selected section text, profile evidence permitted in AI Settings, and saved job context (when enabled) to the configured external AI provider for this request.
+                </label>
+              {/if}
+              <div class="ai-tailoring-actions">
+                <button class="primary" type="button" onclick={enhanceWithAI}
+                  disabled={busy || !selectedAiSectionCount || (data.aiRequiresConsent && !aiConsent) || aiInstruction.trim().length < 5}>
+                  <Icon name="auto_awesome" size={18} />
+                  {busy ? 'Enhancing…' : 'Generate section suggestions'}
+                </button>
+                <span>Draft changes only after you accept them.</span>
+              </div>
+            {/if}
           </section>
         {/if}
-      </section>
+        {#if aiSuggestions.length}
+          <section class="ai-review-workspace" aria-live="polite" aria-labelledby="ai-suggestion-review-heading">
+            <div class="ai-review-heading">
+              <div>
+                <p class="eyebrow">REVIEW BEFORE APPLYING</p>
+                <h3 id="ai-suggestion-review-heading">AI section suggestions</h3>
+                <p class="fine-print">Generated by {aiEnhancementProvider || data.aiProviderLabel}. Compare each proposed result with the saved draft. Only checked sections will be applied.</p>
+              </div>
+              <Badge tone="success">{aiSuggestions.length} ready</Badge>
+            </div>
+            {#each aiSuggestions as suggestion (suggestion.section)}
+              <article class="ai-suggestion-card">
+                <div class="ai-suggestion-card-heading">
+                  <label class="check-option">
+                    <input type="checkbox" bind:group={aiAcceptedSections} value={suggestion.section} disabled={busy} />
+                    <span>Accept {suggestion.title}</span>
+                  </label>
+                  {#if suggestion.before === suggestion.after}<Badge tone="neutral">No change</Badge>{:else}<Badge tone="info">Suggested</Badge>{/if}
+                </div>
+                <DocumentDiff before={suggestion.before} after={suggestion.after} />
+              </article>
+            {/each}
+            {#if aiSectionErrors.length}
+              <div class="ai-section-errors" role="status">
+                <strong>Some sections could not be enhanced</strong>
+                {#each aiSectionErrors as failure}
+                  <p>{aiSectionOptions.find((section) => section.id === failure.section)?.title ?? failure.section}{failure.code ? ' (' + failure.code.replaceAll('_', ' ') + ')' : ''}: {failure.error}</p>
+                {/each}
+              </div>
+            {/if}
+            <div class="ai-review-actions">
+              <button class="primary" type="button" onclick={applyAiSuggestions} disabled={busy || !aiAcceptedSections.length}>
+                Apply {aiAcceptedSections.length} selected suggestion(s)
+              </button>
+              <button class="secondary" type="button" onclick={() => { aiSuggestions = []; aiAcceptedSections = []; aiSectionErrors = []; }} disabled={busy}>Discard all suggestions</button>
+            </div>
+          </section>
+        {/if}      </section>
     {:else if draft && current && stage === 'review'}
       <section class="panel section" id="tailor-resume-review">
         <p class="eyebrow">STEP 2 OF 2 · FINAL REVIEW</p><h2>Confirm this tailored resume</h2>
@@ -760,25 +926,72 @@ async function confirmVersion() {
 </main>
 
 <style>
-  .tailor-page { display: grid; gap: 15px; }
+  .tailor-page { display: grid; gap: 16px; max-width: 1240px; }
   .tailor-page :global(.ui-page-header) { margin-bottom: 0; }
   .tailor-page :global(.ui-page-description) { max-width: 760px; }
-  .tailor-integrity-note { display: grid; grid-template-columns: 28px minmax(0,1fr); align-items: center; gap: 9px; padding: 12px 14px; border: 1px solid color-mix(in srgb,var(--mx-success) 28%,var(--mx-border)); border-radius: 12px; background: var(--mx-success-soft); }
+  .tailor-integrity-note { display: grid; grid-template-columns: 28px minmax(0,1fr); align-items: center; gap: 9px; padding: 13px 15px; border: 1px solid color-mix(in srgb,var(--mx-success) 28%,var(--mx-border)); border-radius: 12px; background: var(--mx-success-soft); }
   .tailor-integrity-note > :global(.material-symbols-outlined) { color: var(--mx-success); }
-  .tailor-integrity-note p { margin: 0; color: var(--mx-text); font-size: 11px; line-height: 1.5; }
+  .tailor-integrity-note p { margin: 0; color: var(--mx-text); font-size: 12px; line-height: 1.55; }
   .tailor-integrity-note strong { color: var(--mx-success); }
-  .document-workflow-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface-muted); }
-  .document-workflow-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 8px; color: var(--mx-muted); font-size: 10px; font-weight: 750; text-decoration: none; }
-  .document-workflow-nav a:hover { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+  .document-workflow-nav { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; padding: 7px; border: 1px solid var(--mx-border); border-radius: 12px; background: color-mix(in srgb, var(--mx-surface) 94%, transparent); box-shadow: 0 3px 12px rgb(25 38 48 / 5%); backdrop-filter: blur(14px); }
+  .document-workflow-nav a { display: inline-flex; min-height: 44px; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 8px; color: var(--mx-muted); font-size: 11px; font-weight: 730; text-decoration: none; }
+  .document-workflow-nav a:hover, .document-workflow-nav a:focus-visible { background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
   .document-workflow-nav a span { color: var(--mx-accent-strong); font-size: 10px; font-weight: 900; font-variant-numeric: tabular-nums; }
-  .tailor-page :global(#tailor-resume-design),.tailor-page :global(#tailor-job-posting),.tailor-page :global(#tailor-profile-match),.tailor-page #tailor-resume-editor,.tailor-page #tailor-resume-review,.tailor-page :global(#tailor-version-history) { scroll-margin-top: 24px; }
+  .tailor-page :global(#tailor-resume-design),.tailor-page :global(#tailor-job-posting),.tailor-page :global(#tailor-profile-match),.tailor-page #tailor-resume-editor,.tailor-page #tailor-resume-review,.tailor-page :global(#tailor-version-history) { scroll-margin-top: 78px; }
   .tailor-page .panel { border-color: var(--mx-border); background: var(--mx-surface); color: var(--mx-text); }
   .tailor-page .requirement-review { border-color: var(--mx-border); }
   .tailor-page .requirement-grid section { min-width: 0; }
+
+  .ai-tailoring-workspace, .ai-review-workspace { display: grid; gap: 15px; margin-top: 18px; padding: clamp(16px, 2.2vw, 22px); border: 1px solid var(--mx-border); border-radius: 13px; background: var(--mx-surface); }
+  .ai-tailoring-heading, .ai-review-heading { display: flex; align-items: start; justify-content: space-between; gap: 14px; }
+  .ai-tailoring-heading > div, .ai-review-heading > div { min-width: 0; }
+  .ai-tailoring-heading .eyebrow, .ai-review-heading .eyebrow { margin: 0 0 4px; color: var(--mx-accent-strong); font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+  .ai-tailoring-heading h3, .ai-review-heading h3 { margin: 0 0 5px; font-size: 17px; }
+  .ai-tailoring-heading .fine-print, .ai-review-heading .fine-print { max-width: 78ch; margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.55; }
+  .ai-tailoring-privacy { display: grid; grid-template-columns: 24px minmax(0,1fr); gap: 9px; align-items: start; padding: 11px 12px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface-muted); }
+  .ai-tailoring-privacy > :global(.material-symbols-outlined) { color: var(--mx-accent-strong); }
+  .ai-tailoring-privacy p { margin: 0; color: var(--mx-muted); font-size: 11px; line-height: 1.55; }
+  .ai-section-picker-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .ai-section-picker-heading > div:first-child { display: grid; gap: 3px; }
+  .ai-section-picker-heading strong { font-size: 12px; }
+  .ai-section-picker-heading span, .ai-tailoring-actions > span { color: var(--mx-muted); font-size: 10px; }
+  .ai-section-picker-actions { display: flex; gap: 6px; }
+  .ai-section-picker-actions .quiet-button { min-height: 34px; padding: 5px 9px; font-size: 10px; }
+  .ai-section-picker { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+  .ai-section-option { display: flex; min-width: 0; min-height: 76px; align-items: flex-start; gap: 9px; margin: 0; padding: 11px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); cursor: pointer; transition: border-color 140ms ease, background 140ms ease; }
+  .ai-section-option:has(input:checked) { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
+  .ai-section-option.unavailable { background: var(--mx-surface-muted); opacity: .62; cursor: not-allowed; }
+  .ai-section-option input { flex: 0 0 auto; margin: 2px 0 0; }
+  .ai-section-option-copy { display: grid; min-width: 0; gap: 4px; }
+  .ai-section-option-copy strong { color: var(--mx-text); font-size: 11px; }
+  .ai-section-option-copy small { color: var(--mx-muted); font-size: 10px; font-weight: 450; line-height: 1.4; }
+  .ai-instruction { display: grid; gap: 6px; margin: 0; font-size: 11px; font-weight: 700; }
+  .ai-instruction textarea { min-height: 78px; resize: vertical; font-size: 12px; font-weight: 450; }
+  .ai-instruction > span { color: var(--mx-muted); font-size: 10px; font-weight: 450; }
+  .ai-external-consent { align-items: start; font-size: 11px; }
+  .ai-external-consent input { margin-top: 2px; }
+  .ai-tailoring-actions, .ai-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .ai-tailoring-actions .primary, .ai-review-actions .primary { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 9px 14px; }
+  .ai-tailoring-empty { margin: 0; padding: 12px; border: 1px dashed var(--mx-border-strong); border-radius: 9px; color: var(--mx-muted); font-size: 11px; }
+  .ai-suggestion-card { display: grid; gap: 9px; padding: 13px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); }
+  .ai-suggestion-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ai-suggestion-card-heading .check-option { margin: 0; font-size: 12px; }
+  .ai-section-errors { display: grid; gap: 5px; padding: 11px; border: 1px solid color-mix(in srgb, var(--mx-warning) 35%, var(--mx-border)); border-radius: 9px; background: var(--mx-warning-soft); color: var(--mx-warning); }
+  .ai-section-errors strong { font-size: 11px; }
+  .ai-section-errors p { margin: 0; font-size: 10px; line-height: 1.5; }
+  .ai-review-actions { padding-top: 10px; border-top: 1px solid var(--mx-border); }
+  .ai-review-actions .secondary { min-height: 44px; padding: 9px 13px; }
+
+  @media (max-width: 900px) { .ai-section-picker { grid-template-columns: repeat(2, minmax(0,1fr)); } }
   @media (max-width: 700px) {
     .tailor-page :global(.ui-page-actions) { width: 100%; }
     .tailor-page :global(.ui-page-actions a) { flex: 1; }
-    .document-workflow-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .document-workflow-nav { position: relative; top: auto; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
     .document-workflow-nav a { flex: 0 0 auto; }
+    .ai-tailoring-heading, .ai-review-heading { flex-direction: column; }
+    .ai-section-picker { grid-template-columns: 1fr; }
+    .ai-tailoring-actions { align-items: stretch; flex-direction: column; }
+    .ai-tailoring-actions .primary { justify-content: center; }
+    .ai-suggestion-card-heading { align-items: start; }
   }
 </style>

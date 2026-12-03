@@ -1,3 +1,4 @@
+// oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
 import { getHealthyClusterPeers, isClusterManaged, makeClusterAuthHeaders, refreshClusterMembership } from './cluster.js';
 import { fetchClusterPeer, readClusterPeerResponseText } from './cluster-peer-fetch.js';
 import { classifyStoredJobs } from './categories.js';

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { getDataDirectory, getDatabase } from './db/index.js';
 import { extractResumeText, type ExtractedResumeProfile, type ResumeTextExtraction } from './resume-parsing.js';
 import { enqueueRecommendationTask } from './recommendation-platform.js';
-import { listStructuredResumeEntries, restoreStructuredResumeProfile, syncStructuredResumeProfile } from './structured-resume.js';
+import { buildStructuredResumeEntries, listStructuredResumeEntries, restoreStructuredResumeProfile, syncStructuredResumeProfile } from './structured-resume.js';
 
 export const MAX_RESUME_BYTES = 10 * 1024 * 1024;
 const MAX_RESUME_STORAGE_BYTES = 50 * 1024 * 1024;
@@ -313,7 +313,13 @@ export function getConfirmedResumeProfile(): ExtractedResumeProfile | null {
       applicationSource: parsed.applicationSource ?? ''
     } as ExtractedResumeProfile;
     let entries = listStructuredResumeEntries(client);
-    if (!entries.length) {
+    const expectedEntries = buildStructuredResumeEntries(profile, row.source_resume_id);
+    const collectionSections = ['projects', 'volunteer', 'awards'] as const;
+    const collectionIndexOutdated = collectionSections.some((section) =>
+      entries.filter((entry) => entry.section === section).length !==
+      expectedEntries.filter((entry) => entry.section === section).length
+    );
+    if (!entries.length || collectionIndexOutdated) {
       client.transaction(() => syncStructuredResumeProfile(client, profile, row.source_resume_id))();
       entries = listStructuredResumeEntries(client);
     }
@@ -337,7 +343,7 @@ export function confirmResumeProfile(id: string, profile: ExtractedResumeProfile
     client.prepare(
       'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET source_resume_id = excluded.source_resume_id, profile_json = excluded.profile_json, confirmed_at = excluded.confirmed_at'
     ).run(id, JSON.stringify(profile), confirmedAt);
-    syncStructuredResumeProfile(client, profile, id);
+    syncStructuredResumeProfile(client, profile, id, 'import');
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   })();
   // The confirmed profile is durable before embedding work is scheduled.
@@ -357,7 +363,7 @@ export function updateConfirmedResumeProfile(profile: ExtractedResumeProfile): E
     client.prepare(
       'INSERT INTO resume_profiles (id, source_resume_id, profile_json, confirmed_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET profile_json = excluded.profile_json, confirmed_at = excluded.confirmed_at'
     ).run(existing?.source_resume_id ?? null, JSON.stringify(profile), confirmedAt);
-    syncStructuredResumeProfile(client, profile, existing?.source_resume_id ?? null);
+    syncStructuredResumeProfile(client, profile, existing?.source_resume_id ?? null, 'update');
     client.prepare('UPDATE job_matches SET scoring_version = 0').run();
   })();
   // The profile and structured evidence are committed already. Index refresh is

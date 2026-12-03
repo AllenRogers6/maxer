@@ -494,8 +494,8 @@ function highlightsFor(
   const strongest = [...interestCodes].toSorted((a, b) => person[b] - person[a]).slice(0, 2);
   const strongestLabels: Record<string, string> = { R: 'hands-on', I: 'investigative', A: 'creative', S: 'people-focused', E: 'leadership', C: 'organized' };
   const highlights = ['Your strongest interests include ' + strongest.map((code) => strongestLabels[code]).join(' and ') + ' work.'];
-  const occupationStrengths = [...interestCodes].toSorted((a, b) => profile.interests[b] - profile.interests[a]).slice(0, 2);
-  if (strongest.some((code) => occupationStrengths.includes(code))) highlights.push('The occupation profile emphasizes activities that overlap with your top interests.');
+  const occupationStrengths = new Set([...interestCodes].toSorted((a, b) => profile.interests[b] - profile.interests[a]).slice(0, 2));
+  if (strongest.some((code) => occupationStrengths.has(code))) highlights.push('The occupation profile emphasizes activities that overlap with your top interests.');
   if (market?.medianAnnualWage) highlights.push('National median pay is $' + Math.round(market.medianAnnualWage).toLocaleString('en-US') + ' a year.');
   if (market?.growthPercent !== null && market?.growthPercent !== undefined) highlights.push('Employment is projected to change by ' + market.growthPercent.toFixed(1) + '% from 2025 to 2035.');
   if (education >= 85) highlights.push('The typical education entry point is compatible with your current education or stated training plans.');

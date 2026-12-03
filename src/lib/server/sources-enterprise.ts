@@ -1,6 +1,8 @@
+// oxlint-disable unicorn/consistent-function-scoping -- callbacks retain page/session/lifecycle scope or browser serialization context.
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import type { RemoteJob, SourceConfig, SourceFetchDiagnostics, SourceSearchOptions } from './sources.js';
 import { normalizeJobDescription } from '#lib/job-content.js';
-import { fetchApprovedSourceHtmlPages, fetchApprovedSourceJson, fetchApprovedSourceJsonPages } from './public-pages.js';
+import { fetchApprovedSourceHtmlPages, fetchApprovedSourceJson, fetchApprovedSourceJsonPages, fetchApprovedSourceText } from './public-pages.js';
 import { fetchJazzHrJobs, fetchNeogovJobs } from './enterprise-feed-adapters.js';
 import { decodeTextEntities } from './text-entities.js';
 
@@ -131,7 +133,7 @@ export function mergeRipplingJobRows(
 export async function fetchRippling(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
   const board = new URL(config.identifier);
   if (board.hostname !== 'ats.rippling.com') throw new Error('Rippling source must use ats.rippling.com.');
-  const slug = board.pathname.split('/').filter(Boolean)[0];
+  const slug = board.pathname.split('/').find(Boolean);
   if (!slug || !/^[a-z0-9_-]{2,100}$/i.test(slug)) throw new Error('Rippling board URL does not contain a valid board identifier.');
   const endpoint = new URL('https://api.rippling.com/platform/api/ats/v1/board/' + encodeURIComponent(slug) + '/jobs');
   const items = listFrom(await fetchApprovedSourceJson(config, endpoint.toString()));
@@ -169,11 +171,11 @@ function careerCardContext(html: string, index: number): string {
       stack.push({ tag, start: match.index ?? 0, attributes: match[2] ?? '' });
     }
   }
-  const selected = [...stack].reverse().find((item) =>
+  const selected = stack.toReversed().find((item) =>
     item.tag === 'li' || item.tag === 'tr' || item.tag === 'article'
-  ) ?? [...stack].reverse().find((item) =>
+  ) ?? stack.toReversed().find((item) =>
     item.tag === 'div' && /class\s*=\s*["'][^"']*(?:job|result|card|listing)[^"']*["']/i.test(item.attributes)
-  ) ?? [...stack].reverse().find((item) => item.tag === 'div');
+  ) ?? stack.toReversed().find((item) => item.tag === 'div');
   if (!selected) return html.slice(Math.max(0, index - 1200), Math.min(html.length, index + 1600));
   const elementPattern = new RegExp('</?' + selected.tag + '\\b[^>]*>', 'gi');
   elementPattern.lastIndex = 0;
@@ -542,7 +544,7 @@ export async function fetchICIMS(config: SourceConfig, _options: SourceSearchOpt
 
 
 export function fetchJazzHR(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchJazzHrJobs(config, diagnostics);
+  return fetchJazzHrJobs(config, fetchApprovedSourceText, diagnostics);
 }
 export function parsePaylocityJobFeed(
   config: SourceConfig,
@@ -704,5 +706,5 @@ export async function fetchUKG(config: SourceConfig, options: SourceSearchOption
   return [...jobs.values()];
 }
 export function fetchNEOGOV(config: SourceConfig, _options: SourceSearchOptions, diagnostics?: SourceFetchDiagnostics): Promise<RemoteJob[]> {
-  return fetchNeogovJobs(config, diagnostics);
+  return fetchNeogovJobs(config, fetchApprovedSourceText, diagnostics);
 }

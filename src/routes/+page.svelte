@@ -1,4 +1,5 @@
 <script lang="ts">
+  // oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import Dialog from '#lib/components/ui/Dialog.svelte';
   import { invalidateAll } from '$app/navigation';
@@ -11,6 +12,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
   import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
+  import { isPluginReadableJobSource } from '#lib/plugins/job-source-policy.js';
   import type { PageData } from './$types.js';
   export let data: PageData;
   let password = '';
@@ -97,7 +99,7 @@
 
   async function refreshPluginDecorations() {
     const request = ++pluginDecorationRequest;
-    const jobs = data.jobs.filter((job) => !(job.sourceNames ?? '').toLowerCase().includes('himalayas')).map(pluginSafeJob);
+    const jobs = data.jobs.filter((job) => isPluginReadableJobSource(job.sourceNames)).map(pluginSafeJob);
     emitPluginEvent('jobs.loaded', jobs.slice(0, 20));
     const decorated = await Promise.all(jobs.map(async (job) => [job.id, await runPluginHook('jobs.decorate', job)] as const));
     if (request === pluginDecorationRequest) pluginDecorations = Object.fromEntries(decorated);
@@ -219,7 +221,9 @@
   function selectJob(id: string) {
     selectedJobId = id;
     const job = data.jobs.find((item) => item.id === id);
-    if (job) emitPluginEvent('job.selected', pluginSafeJob(job));
+    if (job && isPluginReadableJobSource(job.sourceNames)) {
+      emitPluginEvent('job.selected', pluginSafeJob(job));
+    }
     selectedCategoryIds = categoryOverrides[id] ?? (job?.categoryIds ?? []).filter((categoryId) => data.categories.some((category) => category.id === categoryId && !category.isBuiltin));
     mobileDetailOpen = true;
     void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_view', jobId: id, origin: 'jobs-list' }) }).catch(() => undefined);
@@ -1472,6 +1476,8 @@
                     </button>
                     {#if (job.sourceNames ?? '').toLowerCase().includes('himalayas')}
                       <p class="fine-print">Listing source: <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a></p>
+                    {:else if (job.sourceNames ?? '').toLowerCase().includes('remotive')}
+                      <p class="fine-print">Listing source: <a href={job.sourceUrl ?? 'https://remotive.com/remote-jobs'} target="_blank" rel="noopener noreferrer">Remotive</a></p>
                     {/if}
                     <div class="job-select-actions">
                       <button type="button" class="quiet-button icon-only-action" aria-label="Save job" title="Save job" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/></button>

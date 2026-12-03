@@ -62,5 +62,5 @@ export function junkiePromptFromControl(input: {
     input.name,
     input.id
   ].map((value) => (value ?? '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._[\]-]+/g, ' ').trim())
-    .filter(Boolean)[0]?.slice(0, 400) ?? '';
+    .find(Boolean)?.slice(0, 400) ?? '';
 }

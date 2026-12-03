@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { randomUUID } from 'node:crypto';
 import { getDatabase } from './db/index.js';
 import { listApplicationAnswerDrafts, stableApplicationAnswerQuestionKey } from './application-automation.js';
@@ -902,10 +903,11 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   const schema = await loadGreenhouseApplicationSchema(session.page, session.details.provider);
   const fieldSelectors = getEmployerApplicationFieldSelectors(new URL(pageUrl).hostname);
   const nativeControls = await session.page.locator(fieldSelector).evaluateAll((elements, scanOptions) => {
+    // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
     const helper = window.__maxerBrowserPageHelpers;
     const scannedControls = helper?.scanControls(scanOptions?.selector ?? 'input, textarea, select') ?? elements;
-    return scannedControls.flatMap((scannedElement, controlIndex) => {
-      const control = scannedElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+    return scannedControls.flatMap((controlElement, controlIndex) => {
+      const control = controlElement as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
       const reviewedUid = 'maxer-question-' + controlIndex;
       control.setAttribute('data-maxer-question-uid', reviewedUid);
       const tagName = control.tagName.toLowerCase();
@@ -1014,6 +1016,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         '[data-automation-id="hint"], [data-automation-id="helpText"], [data-testid*="description"], [data-test*="description"], [data-qa*="description"], .application-field__description, .application-question__description, .help-text, .field-hint'
       )?.textContent ?? '';
       const ariaDescription = control.getAttribute('aria-description') ?? '';
+      // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
       const fieldMetadata = window.__maxerBrowserPageHelpers?.extractFieldMetadata(control);
       const selectableOptions = control instanceof HTMLSelectElement
         ? Array.from(control.options).filter((option) => !option.disabled)
@@ -1051,7 +1054,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
               .filter(Boolean)
               .flatMap((value) => (value ?? '').split(/\s+/))
               .map((id) => findControlById(id))
-              .filter((scannedElement): scannedElement is HTMLElement => scannedElement instanceof HTMLElement),
+              .filter((optionRoot): optionRoot is HTMLElement => optionRoot instanceof HTMLElement),
             ...(comboboxContainer ? [comboboxContainer] : [])
           ]
         : [];
@@ -1126,7 +1129,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         type,
         role,
         name,
-        id,
+        id: controlId,
         autocomplete: control.getAttribute('autocomplete') ?? '',
         inputMode: control.getAttribute('inputmode') ?? '',
         dataTestId: control.getAttribute('data-testid') ?? container?.getAttribute('data-testid') ?? '',
@@ -1142,7 +1145,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         ariaLabel: control.getAttribute('aria-label') ?? ariaLabelledBy,
         placeholder: control.getAttribute('placeholder') ?? '',
         groupLabel: fieldMetadata?.groupLabel || groupLabel || containerLabel,
-        groupName: name || (isChoice ? group?.id : '') || id,
+        groupName: name || (isChoice ? group?.id : '') || controlId,
         optionLabel: isChoice ? labels.join(' ') || control.getAttribute('aria-label') || ariaLabelledBy : '',
         selectedValue,
         choices,
@@ -1184,9 +1187,18 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         'menuitemcheckbox', 'switch', 'spinbutton', 'slider'
       ].includes(role)) return [];
       const style = getComputedStyle(control);
+      const rect = control.getBoundingClientRect();
       const visible = control.getClientRects().length > 0 && style.visibility !== 'hidden' &&
         style.display !== 'none' && control.getAttribute('aria-hidden') !== 'true' &&
         !control.closest('[aria-hidden="true"]');
+      const inViewport = rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth;
+      const shadowHostPath: string[] = [];
+      let shadowTree: Node = control.getRootNode();
+      while (shadowTree instanceof ShadowRoot) {
+        const host = shadowTree.host;
+        shadowHostPath.unshift(host.tagName.toLowerCase() + (host.id ? '#' + host.id : ''));
+        shadowTree = host.getRootNode();
+      }
       const disabled = control.getAttribute('aria-disabled') === 'true' ||
         ('disabled' in control && Boolean((control as HTMLButtonElement).disabled));
       const readOnly = control.getAttribute('aria-readonly') === 'true' ||
@@ -1369,6 +1381,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
         contentEditable,
         multiline: contentEditable || control.getAttribute('aria-multiline') === 'true',
         visible,
+        inViewport,
+        shadowHostPath,
         disabled,
         readOnly,
         frameUrl: location.href,
@@ -1398,8 +1412,8 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
   if (schema) {
     let schemaMatches = 0;
     for (const control of questionControls) {
-      const names = [control.name, control.id].filter(Boolean);
-      const matches = schema.fields.filter((field) => names.includes(field.name));
+      const names = new Set([control.name, control.id].filter(Boolean));
+      const matches = schema.fields.filter((field) => names.has(field.name));
       if (matches.length !== 1) continue;
       const schemaField = matches[0];
       if (!schemaField) continue;
@@ -1435,6 +1449,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
 
   const questions = buildBrowserApplicationQuestions(questionControls, session.details.employerName);
   const captureNativeControls: JunkieCaptureDescriptor[] = await session.page.locator('input, textarea, select').evaluateAll((elements) => {
+    // oxlint-disable-next-line eslint/no-underscore-dangle -- stable name of the injected browser-page bridge.
     const helper = window.__maxerBrowserPageHelpers;
     const scanned = helper?.scanControls('input, textarea, select') ?? [];
     const controls = [...new Set([...elements, ...scanned])];
@@ -1690,7 +1705,7 @@ export async function getApplicationBrowserQuestionsForSession(applicationId: st
     });
   });
   const captureDescriptors: JunkieCaptureDescriptor[] = [
-    ...controls.filter((control) => !['input', 'textarea', 'select'].includes(control.tagName.toLowerCase()))
+    ...customControls.filter((control) => !['input', 'textarea', 'select'].includes(control.tagName.toLowerCase()))
       .map((control, index): JunkieCaptureDescriptor => {
         const role = (control.role ?? '').toLowerCase();
         const choices = control.choices ?? [];

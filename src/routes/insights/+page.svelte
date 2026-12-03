@@ -44,6 +44,8 @@
   $: maxApplied=Math.max(1,...analytics.daily.map(day=>day.applicationsApplied));
   $: maxSearch=Math.max(1,...analytics.topSearches.map(item=>item.count));
   function dayLabel(date:string){return new Date(date+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})}
+  function formatRate(value:number|null){return value===null?'—':(value*100).toFixed(0)+'%'}
+  function formatDays(value:number|null){return value===null?'—':value.toLocaleString(undefined,{maximumFractionDigits:1})+' days'}
   let marketDialogOpen = false;
   let marketListKind: 'growth' | 'employment' | 'gains' | 'openings' | 'underRadar' = 'growth';
   let marketSearch = '';
@@ -79,6 +81,7 @@
   </PageHeader>
   <nav class="insights-section-nav" aria-label="Insights sections">
     <a href="#insights-overview">Overview</a>
+    <a href="#insights-applications">Applications</a>
     <a href="#insights-fit">Profile fit</a>
     <a href="#insights-recommendations">Recommendations</a>
     <a href="#insights-market">Market &amp; discovery</a>
@@ -121,9 +124,58 @@
   </section>
   </section>
 
+  <section class="insights-section" id="insights-applications" aria-labelledby="insights-applications-title">
+    <div class="insights-section-heading">
+      <div>
+        <p class="eyebrow">02 · APPLICATION OUTCOMES</p>
+        <h2 id="insights-applications-title">Your application pipeline</h2>
+        <p>Track lifetime outcomes after submission, not just how many applications you send. Rates use submitted applications as the denominator.</p>
+      </div>
+      <a class="text-link" href="/applications">Review applications</a>
+    </div>
+    <div class="insight-metric-grid insight-application-outcomes">
+      <Card padding="md">
+        <span class="metric-label">Submitted</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.submitted.toLocaleString()}</strong>
+        <span class="fine-print">Applications with a recorded submission</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Employer responses</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.responses.toLocaleString()}</strong>
+        <span class="fine-print">{formatRate(analytics.applicationOutcomes.responseRate)} of submitted</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Interview stages</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.interviews.toLocaleString()}</strong>
+        <span class="fine-print">{formatRate(analytics.applicationOutcomes.interviewRate)} of submitted</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Offers</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.offers.toLocaleString()}</strong>
+        <span class="fine-print">{formatRate(analytics.applicationOutcomes.offerRate)} of submitted</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Rejections</span>
+        <strong class="metric-number">{analytics.applicationOutcomes.rejections.toLocaleString()}</strong>
+        <span class="fine-print">{analytics.applicationOutcomes.withdrawals.toLocaleString()} withdrawn</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Median time to response</span>
+        <strong class="metric-number">{formatDays(analytics.applicationOutcomes.medianDaysToResponse)}</strong>
+        <span class="fine-print">Based on dated status changes</span>
+      </Card>
+      <Card padding="md">
+        <span class="metric-label">Median time to interview</span>
+        <strong class="metric-number">{formatDays(analytics.applicationOutcomes.medianDaysToInterview)}</strong>
+        <span class="fine-print">From recorded submission date</span>
+      </Card>
+    </div>
+    <p class="fine-print">These are descriptive metrics from your locally tracked application history, not predictions about employer behavior. Timing is shown only where both submission and outcome timestamps are recorded.</p>
+  </section>
+
   <section class="insights-section" id="insights-fit" aria-labelledby="insights-fit-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">02 · PERSONAL FIT</p><h2 id="insights-fit-title">Profile signals and data quality</h2><p>Use repeated job requirements and listing similarities as review cues—not automatic judgments or changes to your profile.</p></div>
+      <div><p class="eyebrow">03 · PERSONAL FIT</p><h2 id="insights-fit-title">Profile signals and data quality</h2><p>Use repeated job requirements and listing similarities as review cues—not automatic judgments or changes to your profile.</p></div>
       <a class="text-link" href="/resumes">Review resume profile</a>
     </div>
     <div class="insights-card-grid insights-card-grid--two">
@@ -166,7 +218,7 @@
 
   <section class="insights-section" id="insights-recommendations" aria-labelledby="insights-recommendations-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">03 · RECOMMENDATIONS</p><h2 id="insights-recommendations-title">How recommendations perform</h2><p>Review engagement, downstream outcomes, and how well ranking aligns with the feedback you have recorded.</p></div>
+      <div><p class="eyebrow">04 · RECOMMENDATIONS</p><h2 id="insights-recommendations-title">How recommendations perform</h2><p>Review engagement, downstream outcomes, and how well ranking aligns with the feedback you have recorded.</p></div>
       <Badge tone="info">Locally recorded signals</Badge>
     </div>
     <div class="insights-card-grid insights-card-grid--two">
@@ -250,7 +302,7 @@
 
   <section class="insights-section" id="insights-market" aria-labelledby="insights-market-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">04 · DISCOVERY</p><h2 id="insights-market-title">Career market and opportunity signals</h2><p>Compare locally collected postings with broader employment projections and emerging patterns.</p></div>
+      <div><p class="eyebrow">05 · DISCOVERY</p><h2 id="insights-market-title">Career market and opportunity signals</h2><p>Compare locally collected postings with broader employment projections and emerging patterns.</p></div>
       {#if data.marketData?.kind === 'bls'}<Badge tone="info">U.S. projections</Badge>{:else if data.marketData?.kind === 'world-bank'}<Badge tone="info">International indicators</Badge>{:else}<Badge>Market data not configured</Badge>{/if}
     </div>
     {#if data.marketData?.kind === 'world-bank'}
@@ -398,7 +450,7 @@
 
   <section class="insights-section" id="insights-search" aria-labelledby="insights-search-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">05 · SEARCH PATTERNS</p><h2 id="insights-search-title">What you have been exploring</h2><p>Review retained search terms and the categories represented in collected postings.</p></div>
+      <div><p class="eyebrow">06 · SEARCH PATTERNS</p><h2 id="insights-search-title">What you have been exploring</h2><p>Review retained search terms and the categories represented in collected postings.</p></div>
     </div>
     <DisclosureSection id="insights-search-history" title="Search and category activity" summary="Explore detailed search and category activity" tier="more">
 <section class="insight-two-column">
@@ -432,7 +484,7 @@
 
   <section class="insights-section" id="insights-system" aria-labelledby="insights-system-title">
     <div class="insights-section-heading">
-      <div><p class="eyebrow">06 · ADVANCED</p><h2 id="insights-system-title">Local intelligence tools</h2><p>Optional reranking, model evaluation, and background-worker diagnostics. These controls do not change saved job evidence or submit applications.</p></div>
+      <div><p class="eyebrow">07 · ADVANCED</p><h2 id="insights-system-title">Local intelligence tools</h2><p>Optional reranking, model evaluation, and background-worker diagnostics. These controls do not change saved job evidence or submit applications.</p></div>
     </div>
     <Card padding="lg">
     <div class="insight-card-heading">

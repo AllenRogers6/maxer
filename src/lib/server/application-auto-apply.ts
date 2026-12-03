@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import {
   claimNextApplicationSessionItem,
   confirmApplicationSessionItemDuplicateOverride,
@@ -803,7 +804,7 @@ async function executeApplicationAutoApply(input: {
           const profileFill = await autofillConfirmedProfile(applicationId);
           assertApplicationRunActive(activeRun);
           for (const field of profileFill.verifiedFields) profileAutofillFields.add(field);
-          profileAutofillSkips = [...profileAutofillSkips, ...profileFill.skipped];
+          profileAutofillSkips.push(...profileFill.skipped);
           recordBrowserDebug(debugEnabled, 'auto-apply', 'confirmed profile autofill completed', {
             filledCount: profileFill.filledCount,
             fields: profileFill.verifiedFields.join(','),
@@ -843,7 +844,7 @@ async function executeApplicationAutoApply(input: {
                 assertApplicationRunActive(activeRun);
                 const fillResult = await fillReviewedApplicationAnswers(applicationId, reviewedKeys);
                 assertApplicationRunActive(activeRun);
-                reviewedAnswerSkips = [...reviewedAnswerSkips, ...fillResult.skipped];
+                reviewedAnswerSkips.push(...fillResult.skipped);
                 recordBrowserDebug(debugEnabled, 'auto-apply', 'reviewed answers applied', {
                   filledCount: fillResult.filledCount,
                   skippedCount: fillResult.skipped.length

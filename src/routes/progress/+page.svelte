@@ -121,12 +121,12 @@
       const context = canvas.getContext('2d');
       if (!context) throw new Error('This browser could not create the rank card.');
       const theme = getComputedStyle(document.documentElement);
-      const backgroundColor = theme.getPropertyValue('--mx-background').trim() || '#F4F7F8';
+      const backgroundColor = theme.getPropertyValue('--mx-background').trim() || '#F6F7F8';
       const surfaceColor = theme.getPropertyValue('--mx-surface').trim() || '#FFFFFF';
-      const textColor = theme.getPropertyValue('--mx-text').trim() || '#152428';
-      const mutedColor = theme.getPropertyValue('--mx-muted').trim() || '#52666A';
+      const textColor = theme.getPropertyValue('--mx-text').trim() || '#1B252E';
+      const mutedColor = theme.getPropertyValue('--mx-muted').trim() || '#5D6974';
       const accentColor = theme.getPropertyValue('--mx-accent-strong').trim() || '#006B62';
-      const borderColor = theme.getPropertyValue('--mx-border').trim() || '#D9E4E3';
+      const borderColor = theme.getPropertyValue('--mx-border').trim() || '#DCE2E7';
       const background = context.createLinearGradient(0, 0, 1200, 675);
       background.addColorStop(0, backgroundColor);
       background.addColorStop(1, surfaceColor);
@@ -638,7 +638,7 @@
   .momentum-stats span { color: var(--mx-muted); font-size: 12px; }
   .progress-page .page-heading { align-items: center; }
   .panel { border: 1px solid var(--mx-border); border-radius: var(--mx-radius-card); background: var(--mx-surface); box-shadow: none; }
-  .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; border-color: color-mix(in srgb, var(--mx-accent) 25%, var(--mx-border)); background: linear-gradient(120deg, color-mix(in srgb, var(--mx-accent) 10%, var(--mx-surface)), var(--mx-surface)); color: var(--mx-text); }
+  .progress-hero { display: grid; grid-template-columns: auto minmax(220px, 1fr) auto; align-items: center; gap: 28px; padding: 28px; border-color: color-mix(in srgb, var(--mx-accent) 25%, var(--mx-border)); background: var(--mx-surface); color: var(--mx-text); }
   .progress-hero h2, .progress-hero p, .progress-hero small, .progress-hero strong, .progress-hero span { color: inherit; }
   .progress-rank-mark { display: grid; width: 88px; height: 88px; place-items: center; border: 1px solid color-mix(in srgb, var(--mx-accent) 34%, var(--mx-border)); border-radius: 25px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); font-size: 48px; font-weight: 850; }
   .progress-rank-copy .eyebrow { color: var(--mx-accent-strong); }

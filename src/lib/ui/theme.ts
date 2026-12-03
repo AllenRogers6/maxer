@@ -20,7 +20,7 @@ export interface ThemePreferences {
 export const THEME_STORAGE_KEY = 'maxer-theme-v1';
 
 export const THEME_PRESETS: Record<Exclude<ThemePreset, 'custom'>, { name: string; accent: string }> = {
-  teal: { name: 'Teal', accent: '#0D9488' },
+  teal: { name: 'Teal', accent: '#0A786B' },
   ocean: { name: 'Ocean', accent: '#2563EB' },
   forest: { name: 'Forest', accent: '#23835B' },
   violet: { name: 'Violet', accent: '#7656C8' },
@@ -35,13 +35,13 @@ export const THEME_PRESETS: Record<Exclude<ThemePreset, 'custom'>, { name: strin
 };
 
 const DEFAULT_COLORS: ThemeColors = {
-  accent: '#0D9488',
-  background: '#F4F7F8',
+  accent: '#0A786B',
+  background: '#F3F6F4',
   surface: '#FFFFFF',
-  surfaceMuted: '#EDF3F3',
-  text: '#152428',
-  muted: '#52666A',
-  border: '#D9E4E3'
+  surfaceMuted: '#EDF2EF',
+  text: '#172B25',
+  muted: '#53675F',
+  border: '#D8E2DC'
 };
 
 export function defaultThemePreferences(): ThemePreferences {
@@ -71,7 +71,9 @@ export function contrastRatio(foreground: string, background: string): number {
   const luminance = (value: string): number => {
     const channels = hexChannels(value);
     if (!channels) return 0;
-    const [red, green, blue] = channels.map(linearChannel);
+    const red = linearChannel(channels[0] ?? 0);
+    const green = linearChannel(channels[1] ?? 0);
+    const blue = linearChannel(channels[2] ?? 0);
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   };
   const first = luminance(foreground);
@@ -111,13 +113,17 @@ export function ensureContrast(foreground: string, background: string, minimum =
 function ensureContrastOnAll(foreground: string, backgrounds: string[], minimum = 4.5): string {
   if (backgrounds.every((background) => contrastRatio(foreground, background) >= minimum)) return foreground;
   const candidates = ['#000000', '#FFFFFF'];
-  const [bestCandidate] = candidates.toSorted((left, right) =>
+  const [target] = candidates.toSorted((left, right) =>
     Math.min(...backgrounds.map((background) => contrastRatio(right, background))) -
     Math.min(...backgrounds.map((background) => contrastRatio(left, background)))
   );
-  return bestCandidate ?? '#000000';
+  if (!target) return '#000000';
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = mixHex(foreground, target, step / 20);
+    if (backgrounds.every((background) => contrastRatio(candidate, background) >= minimum)) return candidate;
+  }
+  return target;
 }
-
 export function loadThemePreferences(storage?: Pick<Storage, 'getItem'>): ThemePreferences {
   const fallback = defaultThemePreferences();
   try {
@@ -162,17 +168,18 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     : {
         ...DEFAULT_COLORS,
         accent: preset?.accent ?? DEFAULT_COLORS.accent,
-        background: dark ? '#10191D' : '#F4F7F8',
-        surface: dark ? '#182428' : '#FFFFFF',
-        surfaceMuted: dark ? '#202F34' : '#EDF3F3',
-        text: dark ? '#EAF2F2' : '#152428',
-        muted: dark ? '#B1C1C3' : '#52666A',
-        border: dark ? '#33454A' : '#D9E4E3'
+        background: dark ? '#13191E' : '#F3F6F4',
+        surface: dark ? '#1C252C' : '#FFFFFF',
+        surfaceMuted: dark ? '#25313A' : '#EDF2EF',
+        text: dark ? '#E7EDF2' : '#172B25',
+        muted: dark ? '#ABB8C3' : '#53675F',
+        border: dark ? '#34424D' : '#D8E2DC'
       };
 
   const readableSurfaces = [selected.background, selected.surface, selected.surfaceMuted];
   const text = ensureContrastOnAll(selected.text, readableSurfaces);
   const muted = ensureContrastOnAll(selected.muted, readableSurfaces);
+  const border = ensureContrastOnAll(selected.border, readableSurfaces, 3);
   const accentSoft = mixHex(selected.surface, selected.accent, 0.12);
   const accentStrong = ensureContrast(selected.accent, accentSoft);
   const accentForeground = ensureContrast('#FFFFFF', selected.accent);
@@ -191,8 +198,8 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-surface-elevated': selected.surface,
     '--mx-text': text,
     '--mx-muted': muted,
-    '--mx-border': selected.border,
-    '--mx-border-strong': 'color-mix(in srgb, ' + selected.border + ' 68%, ' + selected.text + ')',
+    '--mx-border': border,
+    '--mx-border-strong': 'color-mix(in srgb, ' + border + ' 68%, ' + text + ')',
     '--mx-focus': ensureContrast(selected.accent, selected.surface, 3),
     '--mx-success': success,
     '--mx-success-foreground': successForeground,
@@ -208,7 +215,7 @@ export function buildThemeVariables(value: ThemePreferences, systemDark = false)
     '--mx-shadow': dark ? '0 16px 48px rgb(0 0 0 / 30%)' : '0 12px 36px rgb(21 55 51 / 8%)',
     '--mx-shadow-soft': dark ? '0 6px 22px rgb(0 0 0 / 22%)' : '0 6px 22px rgb(21 55 51 / 5%)',
     '--mx-shadow-popover': dark ? '0 20px 60px rgb(0 0 0 / 42%)' : '0 18px 48px rgb(21 55 51 / 16%)',
-    '--mx-gradient-surface': 'linear-gradient(120deg, ' + selected.surface + ', ' + selected.surfaceMuted + ')',
+    '--mx-gradient-surface': selected.surfaceMuted,
   };
 }
 

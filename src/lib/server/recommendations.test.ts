@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { createBehaviorProfile } from './job-matching.js';
-import { assessJobQuality, cosineSimilarity, onetSimilarity } from './recommendation-platform.js';
+import { assessJobQuality, cosineSimilarity, getOnetOccupationSkillProfile, onetSimilarity } from './recommendation-platform.js';
 import {
   diversifyRecommendations,
   rankRecommendations,
@@ -89,6 +89,27 @@ describe('recommendation behavior signals', () => {
     expect(onetSimilarity('Warehouse Worker', 'Retail Salesperson')).toBe(0);
   });
 
+  it('loads transferable and software skill signals for a title-matched O*NET occupation', () => {
+    const client = getDatabase().sqlite;
+    const code = '43-4051.00';
+    client.prepare('INSERT OR IGNORE INTO onet_occupations(code,title,description) VALUES(?,?,?)')
+      .run(code, 'Customer Service Representatives', 'Assist customers and resolve inquiries.');
+    client.prepare('INSERT OR REPLACE INTO onet_occupation_transferable_skills(occupation_code,element_id,skill_name,importance_score,level_score) VALUES(?,?,?,?,?)')
+      .run(code, '2.B.1.a', 'Active Listening', 4.5, 4.2);
+    client.prepare('INSERT OR IGNORE INTO onet_occupation_software_skills(occupation_code,element_id,software_skill,hot_technology,in_demand) VALUES(?,?,?,?,?)')
+      .run(code, '2.A.1', 'Microsoft Excel', 0, 1);
+
+    const profile = getOnetOccupationSkillProfile('Customer Service Rep');
+    expect(profile?.occupationTitle).toBe('Customer Service Representatives');
+    expect(profile?.skills).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Active Listening', importanceScore: 4.5, kind: 'transferable' }),
+      expect.objectContaining({ name: 'Microsoft Excel', importanceScore: 5, kind: 'software' })
+    ]));
+  });
+
+  it('returns no occupational profile for an unrecognized job title', () => {
+    expect(getOnetOccupationSkillProfile('Unmatched Role That Does Not Exist')).toBeNull();
+  });
   it('weights positive application outcomes more strongly and decays older behavior', () => {
     const behaviorProfile = createBehaviorProfile([
       { title: 'Data Analyst', descriptionText: 'SQL and Python reporting', state: 'saved', ageDays: 0 },

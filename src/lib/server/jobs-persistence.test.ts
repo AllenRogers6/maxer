@@ -154,6 +154,38 @@ describe('custom feed search ingestion', () => {
       });
       expect(fetch).toHaveBeenCalledTimes(1);
 
+      const successfulCheck = getDatabase().sqlite.prepare(
+        'SELECT status, detected_format AS detectedFormat, job_count AS jobCount, duration_ms AS durationMs FROM custom_feed_health_events WHERE feed_id = ? ORDER BY id DESC LIMIT 1'
+      ).get(feed.id) as { status: string; detectedFormat: string | null; jobCount: number; durationMs: number } | undefined;
+      expect(successfulCheck).toMatchObject({
+        status: 'success',
+        detectedFormat: 'json',
+        jobCount: 1
+      });
+      expect(successfulCheck?.durationMs).toBeGreaterThanOrEqual(0);
+
+      vi.mocked(fetch).mockClear();
+      vi.mocked(fetch).mockResolvedValue(new Response('Upstream temporarily unavailable', {
+        status: 503,
+        headers: { 'content-type': 'text/plain' }
+      }));
+      const failedRun = await runSearch({ sourceIds: [feed.id] });
+      expect(failedRun).toMatchObject({
+        status: 'failed',
+        sourceCount: 1,
+        successfulSourceCount: 0,
+        failedSourceCount: 1,
+        errorCount: 1
+      });
+      const failedCheck = getDatabase().sqlite.prepare(
+        'SELECT status, error_message AS errorMessage, job_count AS jobCount FROM custom_feed_health_events WHERE feed_id = ? ORDER BY id DESC LIMIT 1'
+      ).get(feed.id) as { status: string; errorMessage: string | null; jobCount: number } | undefined;
+      expect(failedCheck).toMatchObject({
+        status: 'failure',
+        errorMessage: expect.any(String),
+        jobCount: 0
+      });
+
       expect(updateCustomFeed(feed.id, { enabled: false })).toBe(true);
       vi.mocked(fetch).mockClear();
       const disabledRun = await runSearch({ sourceIds: [feed.id] });
@@ -442,6 +474,33 @@ describe('persisted job dispositions', () => {
     expect(stored?.history).toHaveLength(1);
   });
 
+  it('keeps status histories scoped to each application when listing multiple applications', () => {
+    const firstJob = addManualJob({
+      title: 'First Application History',
+      employerName: 'History Employer One',
+      locationText: 'Minneapolis, MN',
+      url: 'https://example.com/jobs/history-one'
+    });
+    const secondJob = addManualJob({
+      title: 'Second Application History',
+      employerName: 'History Employer Two',
+      locationText: 'Saint Paul, MN',
+      url: 'https://example.com/jobs/history-two'
+    });
+    const firstApplication = createApplication(firstJob.id);
+    const secondApplication = createApplication(secondJob.id);
+
+    expect(updateApplication(firstApplication.id, { status: 'applied' })).toBe(true);
+
+    const listed = listApplications();
+    const first = listed.find((application) => application.id === firstApplication.id);
+    const second = listed.find((application) => application.id === secondApplication.id);
+    expect(first?.history).toHaveLength(2);
+    expect(first?.history.at(-1)).toMatchObject({ fromStatus: 'saved', toStatus: 'applied' });
+    expect(second?.history).toHaveLength(1);
+    expect(second?.history[0]?.toStatus).toBe('saved');
+  });
+
 });
 
   it('updates an application to applied and records positive job feedback', () => {
@@ -652,20 +711,20 @@ describe('minimum hourly pay filtering', () => {
       expect(below).toMatchObject({
         excluded: 1,
         exclusionReason: 'Hourly pay is below your minimum',
-        scoringVersion: 16
+        scoringVersion: 17
       });
       expect(JSON.parse(below.breakdownJson).pay).toBe(0);
 
       const meets = readMatch('Pay Filter Meets Minimum');
-      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 16 });
+      expect(meets).toMatchObject({ excluded: 0, scoringVersion: 17 });
       expect(JSON.parse(meets.breakdownJson).pay).toBe(10);
 
       const overlaps = readMatch('Pay Filter Overlaps Minimum');
-      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 16 });
+      expect(overlaps).toMatchObject({ excluded: 0, scoringVersion: 17 });
       expect(JSON.parse(overlaps.breakdownJson).pay).toBe(9);
 
       const unknown = readMatch('Pay Filter Unknown');
-      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 16 });
+      expect(unknown).toMatchObject({ excluded: 0, scoringVersion: 17 });
       expect(JSON.parse(unknown.breakdownJson)).not.toHaveProperty('pay');
 
       updateSearchPreferences({ ...getSearchPreferences(), minimumPayCents: null });
@@ -732,12 +791,12 @@ describe('geographic radius filtering', () => {
       expect(readExclusion('Geo Filter Outside Radius')).toEqual({
         excluded: 1,
         exclusionReason: 'Outside your search radius',
-        scoringVersion: 16
+        scoringVersion: 17
       });
       expect(readExclusion('Geo Filter Unknown Location')).toEqual({
         excluded: 0,
         exclusionReason: null,
-        scoringVersion: 16
+        scoringVersion: 17
       });
 
       updateSearchPreferences({ ...getSearchPreferences(), radiusMiles: 150 });
@@ -1289,6 +1348,90 @@ describe('cross-source near-duplicate ingestion', () => {
       WHERE f.display_name LIKE 'Dedup Accuracy %'
     `).get() as { count: number };
     expect(distinct.count).toBe(5);
+  });
+
+  it('removes empty identity clusters when an existing source posting changes identity', async () => {
+    const feed = addCustomFeed({
+      displayName: 'Identity Cluster Lifecycle Feed',
+      feedUrl: 'https://feeds.identity-lifecycle.integration.net/jobs.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.identity-lifecycle.integration.net/terms',
+      accessConfirmed: true
+    });
+    saveCustomFeedPermissions(feed.id, feed.permissions.map((item) => ({ ...item, usesDefault: false, allowed: true })));
+
+    let posting = {
+      title: 'Customer Support Associate',
+      employer: 'Identity Lifecycle Employer',
+      location: 'Bloomington, MN'
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const key = input instanceof Request ? input.url : String(input);
+      const payload = key.startsWith(feed.feedUrl) ? {
+        items: [{
+          id: 'identity-lifecycle-posting-1',
+          title: posting.title,
+          employer: posting.employer,
+          location: posting.location,
+          content_text: 'Assist customers, resolve service issues, and maintain accurate records.',
+          url: 'https://jobs.identity-lifecycle.example/jobs/posting-1'
+        }]
+      } : { items: [] };
+      return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/feed+json' } });
+    }));
+
+    recordCustomFeedCheck(feed.id, { checkedAt: new Date().toISOString(), jobCount: 1, error: null });
+    expect(updateCustomFeed(feed.id, { enabled: true })).toBe(true);
+    try {
+      const first = await runSearch({ sourceIds: [feed.id] });
+      expect(first.status).toBe('completed');
+
+      const client = getDatabase().sqlite;
+      const record = client.prepare(`
+        SELECT job_posting_id AS jobPostingId
+        FROM custom_feed_job_records
+        WHERE feed_id = ? AND source_job_id = ?
+      `).get(feed.id, 'identity-lifecycle-posting-1') as { jobPostingId: string } | undefined;
+      expect(record).toBeDefined();
+      const originalCluster = client.prepare(`
+        SELECT cluster.cluster_key AS clusterKey, cluster.member_count AS memberCount
+        FROM job_identity_cluster_members member
+        JOIN job_identity_clusters cluster ON cluster.cluster_key = member.cluster_key
+        WHERE member.job_posting_id = ?
+      `).get(record!.jobPostingId) as { clusterKey: string; memberCount: number } | undefined;
+      expect(originalCluster).toMatchObject({ memberCount: 1 });
+
+      posting = {
+        title: 'Operations Coordinator',
+        employer: 'Identity Lifecycle Services',
+        location: 'Eden Prairie, MN'
+      };
+      const second = await runSearch({ sourceIds: [feed.id] });
+      expect(second.status).toBe('completed');
+
+      const movedCluster = client.prepare(`
+        SELECT cluster.cluster_key AS clusterKey,
+          cluster.member_count AS memberCount,
+          cluster.canonical_job_posting_id AS canonicalJobPostingId
+        FROM job_identity_cluster_members member
+        JOIN job_identity_clusters cluster ON cluster.cluster_key = member.cluster_key
+        WHERE member.job_posting_id = ?
+      `).get(record!.jobPostingId) as {
+        clusterKey: string;
+        memberCount: number;
+        canonicalJobPostingId: string;
+      } | undefined;
+      expect(movedCluster).toMatchObject({
+        memberCount: 1,
+        canonicalJobPostingId: record!.jobPostingId
+      });
+      expect(movedCluster?.clusterKey).not.toBe(originalCluster?.clusterKey);
+      expect(client.prepare('SELECT 1 FROM job_identity_clusters WHERE cluster_key = ?')
+        .get(originalCluster!.clusterKey)).toBeUndefined();
+    } finally {
+      updateCustomFeed(feed.id, { enabled: false });
+    }
   });
 
   it('uses the indexed employer/location lookup for a 50,000-posting deduplication fixture', () => {

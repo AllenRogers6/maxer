@@ -1,4 +1,5 @@
 <script lang="ts">
+  // oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
   import { goto, invalidateAll } from '$app/navigation';
   import DisclosureSection from '#lib/components/ui/DisclosureSection.svelte';
   import type { PageData } from './$types.js';
@@ -38,6 +39,9 @@
   let boardBusy = false;
   let boardNotice = '';
   let atsKind: 'ashby' | 'smartrecruiters' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' = 'ashby';
+  let remotiveName = 'Remotive Remote Jobs';
+  let remotiveBusy = false;
+  let remotiveNotice = '';
   const atsUrlKinds = new Set(['bamboohr', 'jazzhr', 'rippling', 'paylocity', 'ukg', 'oracle_recruiting', 'successfactors', 'icims', 'neogov']);
   let atsName = '';
   let atsIdentifier = '';
@@ -65,6 +69,12 @@
   let feedPermissionDrafts = Object.fromEntries(data.customFeeds.map((feed) => [
     feed.id, feed.permissions.map((item) => ({ ...item }))
   ])) as Record<string, FeedPermission[]>;
+  type FeedHealthEvent = PageData['customFeeds'][number]['healthHistory']['events'][number];
+  type FeedHistoryState = { events: FeedHealthEvent[]; hasMore: boolean; loading: boolean; error: string };
+  let feedHistories: Record<string, FeedHistoryState> = {};
+  $: feedHistories = Object.fromEntries(data.customFeeds.map((feed) => [
+    feed.id, { ...feed.healthHistory, loading: false, error: '' }
+  ])) as Record<string, FeedHistoryState>;
   let feedPermissionSavingId = '';
   let feedPermissionNotice = '';
 
@@ -469,6 +479,27 @@
     }
   }
 
+  async function addRemotiveSource(event: SubmitEvent) {
+    event.preventDefault();
+    remotiveBusy = true;
+    remotiveNotice = '';
+    try {
+      const response = await fetch('/api/sources', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'remotive', displayName: remotiveName, identifier: 'global' })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Remotive source could not be added.');
+      remotiveNotice = 'Remotive source added. Its six-hour cache respects the provider’s request guidance.';
+      await refreshSourceData();
+    } catch (error) {
+      remotiveNotice = error instanceof Error ? error.message : 'Remotive source could not be added.';
+    } finally {
+      remotiveBusy = false;
+    }
+  }
+
   async function addAtsSource(event: SubmitEvent) {
     event.preventDefault();
     atsBusy = true;
@@ -680,7 +711,53 @@
       feedNotice = error instanceof Error ? error.message : 'Feed preview failed.';
       savedFeedPreview = null;
     } finally {
+      await refreshFeedHistory(id);
       previewingFeedId = '';
+    }
+  }
+
+  async function refreshFeedHistory(id: string) {
+    const current = feedHistories[id] ?? { events: [], hasMore: false, loading: false, error: '' };
+    feedHistories = { ...feedHistories, [id]: { ...current, loading: true, error: '' } };
+    try {
+      const response = await fetch('/api/custom-feeds/' + encodeURIComponent(id) + '/history?limit=5');
+      const result = await response.json() as { events?: FeedHealthEvent[]; hasMore?: boolean; error?: string };
+      if (!response.ok || !result.events) throw new Error(result.error ?? 'Feed history could not be loaded.');
+      feedHistories = {
+        ...feedHistories,
+        [id]: { events: result.events, hasMore: Boolean(result.hasMore), loading: false, error: '' }
+      };
+    } catch (error) {
+      feedHistories = {
+        ...feedHistories,
+        [id]: { ...current, loading: false, error: error instanceof Error ? error.message : 'Feed history could not be loaded.' }
+      };
+    }
+  }
+
+  async function loadMoreFeedHistory(id: string) {
+    const current = feedHistories[id];
+    const before = current?.events.at(-1)?.id;
+    if (!current || !current.hasMore || before === undefined || current.loading) return;
+    feedHistories = { ...feedHistories, [id]: { ...current, loading: true, error: '' } };
+    try {
+      const response = await fetch('/api/custom-feeds/' + encodeURIComponent(id) + '/history?before=' + before);
+      const result = await response.json() as { events?: FeedHealthEvent[]; hasMore?: boolean; error?: string };
+      if (!response.ok || !result.events) throw new Error(result.error ?? 'Older feed history could not be loaded.');
+      feedHistories = {
+        ...feedHistories,
+        [id]: {
+          events: [...current.events, ...result.events],
+          hasMore: Boolean(result.hasMore),
+          loading: false,
+          error: ''
+        }
+      };
+    } catch (error) {
+      feedHistories = {
+        ...feedHistories,
+        [id]: { ...current, loading: false, error: error instanceof Error ? error.message : 'Older feed history could not be loaded.' }
+      };
     }
   }
 
@@ -1331,6 +1408,23 @@
           {#if atsNotice}<p class="error" role="alert">{atsNotice}</p>{/if}
         </section>
       </DisclosureSection>
+      <DisclosureSection id="sources-add-remotive" title="Connect a remote job feed" summary="Add a public remote-job feed with provider attribution and a conservative refresh schedule" tier="more">
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <h2>Remotive remote jobs</h2>
+              <p class="fine-print">Remotive publishes a public API for displaying remote listings. Results are delayed by approximately 24 hours. Maxer keeps each Remotive listing link and source attribution, caches the feed for six hours, excludes it from plugins and multi-node federation, and does not syndicate its postings to any third-party job board.</p>
+            </div>
+          </div>
+          <form class="compact-form" onsubmit={addRemotiveSource}>
+            <label for="remotive-source-name">Source display name</label>
+            <input id="remotive-source-name" bind:value={remotiveName} maxlength="100" required />
+            <p class="fine-print">One shared remote feed, with no API key required. The original Remotive listing remains the source and application link.</p>
+            <button class="secondary" type="submit" disabled={remotiveBusy || !remotiveName.trim()}>{remotiveBusy ? 'Adding…' : 'Add Remotive feed'}</button>
+          </form>
+          {#if remotiveNotice}<p class="fine-print" role="status">{remotiveNotice}</p>{/if}
+        </section>
+      </DisclosureSection>
         <DisclosureSection id="sources-custom-boards" title="Custom employer boards" summary="Manage employer boards you added manually" tier="more">
       <section class="panel">
           <div class="section-heading"><div><h2>Your custom boards</h2><p class="fine-print">Add company career pages, recruiting portals, niche boards, or any other public HTTPS destination.</p></div></div>
@@ -1434,6 +1528,24 @@
                       <button class="quiet-button" type="button" disabled={feedBusy} onclick={() => requestDelete('feed', feed.id, feed.displayName)}>Remove</button>
                     </div>
                   </div>
+                  <details class="source-permission-details">
+                    <summary>Check history ({feedHistories[feed.id]?.events.length ?? 0} recent)</summary>
+                    {#if (feedHistories[feed.id]?.events.length ?? 0) > 0}
+                      {#each feedHistories[feed.id]?.events ?? [] as event}
+                        <div>
+                          <p class="fine-print"><strong>{event.status === 'success' ? 'Successful check' : 'Failed check'}</strong> · {new Date(event.checkedAt).toLocaleString()} · {event.jobCount} jobs · {formatDuration(event.durationMs)}</p>
+                          {#if event.detectedFormat}<small>Detected format: {event.detectedFormat.toUpperCase()}</small>{/if}
+                          {#if event.errorMessage}<small class="error">{event.errorMessage}</small>{/if}
+                        </div>
+                      {/each}
+                    {:else}
+                      <p class="fine-print">No check history yet. Use Preview to test this feed.</p>
+                    {/if}
+                    {#if feedHistories[feed.id]?.error}<p class="error" role="alert">{feedHistories[feed.id]?.error}</p>{/if}
+                    {#if feedHistories[feed.id]?.hasMore}
+                      <button class="secondary" type="button" disabled={feedHistories[feed.id]?.loading} onclick={() => loadMoreFeedHistory(feed.id)}>{feedHistories[feed.id]?.loading ? 'Loading…' : 'Load older checks'}</button>
+                    {/if}
+                  </details>
                   <details class="source-permission-details">
                     <summary>Source permissions</summary>
                     <p class="fine-print">Each operation inherits the workspace default from Settings unless you set a custom choice for this feed. Feed terms and access confirmation remain required.</p>

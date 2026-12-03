@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 const themePresets = {
-  teal: '#0D9488',
+  teal: '#0A786B',
   ocean: '#2563EB',
   forest: '#23835B',
   violet: '#7656C8',
@@ -79,6 +79,7 @@ test('shared controls remain accessible, keyboard-operable, and responsive', asy
 
   for (const viewport of [
     { width: 1440, height: 900 },
+    { width: 640, height: 512 },
     { width: 1024, height: 768 },
     { width: 768, height: 1024 },
     { width: 390, height: 844 },

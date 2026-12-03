@@ -2,17 +2,21 @@
   import { onMount, tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
+  // oxlint-disable import/no-unassigned-import -- global stylesheets are loaded for their CSS side effects.
   import './app.css';
   import './design-system.css';
   import './theme-overrides.css';
   import './shell-layout.css';
   import './motion-system.css';
+  import './workspace-redesign.css';
+  // oxlint-enable import/no-unassigned-import
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
   import ToastHost from '#lib/components/ui/ToastHost.svelte';
   import LocalAiSetupPrompt from '#lib/components/LocalAiSetupPrompt.svelte';
   import CommandPalette from '#lib/components/ui/CommandPalette.svelte';
   import PluginRuntime from '#lib/components/PluginRuntime.svelte';
   import { pluginPages } from '#lib/ui/plugin-runtime.js';
+  import { hasActiveNavigationItem, isNavigationItemActive, MANAGEMENT_NAVIGATION, MOBILE_NAVIGATION, PRIMARY_NAVIGATION } from '#lib/ui/navigation.js';
   import Icon from '#lib/components/ui/Icon.svelte';
   import { applyThemePreferences, loadThemePreferences } from '#lib/ui/theme.js';
   import { applyInterfaceMode, applyMotionPreference, applyMotionStyle, loadInterfacePreferences, type InterfacePreferences } from '#lib/ui/preferences.js';
@@ -34,7 +38,7 @@
   let applySessionIdleTimeout: ((authenticated: boolean, minutes: number) => void) | null = null;
 
   $: applySessionIdleTimeout?.(data.authenticated, data.sessionIdleTimeoutMinutes ?? 30);
-  $: moreDestinationActive = ['/progress', '/insights', '/application-sessions', '/accounts', '/browser-profiles', '/diagnostics', '/categories', '/plugins', '/extension', '/vault'].some((path) => page.url.pathname.startsWith(path));
+  $: moreDestinationActive = hasActiveNavigationItem(page.url.pathname);
   $: activePluginId = page.url.pathname.match(/^\/plugins\/([0-9a-f-]{36})$/i)?.[1] ?? '';
   $: activePluginPageId = /^[a-z0-9][a-z0-9-]{0,39}$/.test(page.url.searchParams.get('page') ?? '') ? page.url.searchParams.get('page') ?? '' : '';
 
@@ -317,39 +321,45 @@
     </button>
     <nav id="primary-navigation" class:open={menuOpen} aria-label="Main navigation">
       <span class="nav-section-label">WORKSPACE</span>
-      <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/" title="Jobs"><Icon iconKey="jobs" name="work" /><span class="nav-label">Jobs</span></a>
-      <a class:active={page.url.pathname.startsWith('/job-decisions')} aria-current={page.url.pathname.startsWith('/job-decisions') ? 'page' : undefined} href="/job-decisions" title="Job decisions"><Icon name="checklist" /><span class="nav-label">Decisions</span></a>
-      <a class:active={page.url.pathname.startsWith('/career-finder')} aria-current={page.url.pathname.startsWith('/career-finder') ? 'page' : undefined} href="/career-finder" title="Find My Career"><Icon iconKey="insights" name="insights" /><span class="nav-label">Find My Career</span></a>
-      <a class:active={page.url.pathname.startsWith('/applications')} aria-current={page.url.pathname.startsWith('/applications') ? 'page' : undefined} href="/applications" title="Applications"><Icon iconKey="applications" name="assignment" /><span class="nav-label">Applications</span></a>
-      <a class:active={page.url.pathname.startsWith('/needs-you')} aria-current={page.url.pathname.startsWith('/needs-you') ? 'page' : undefined} href="/needs-you" title="Needs you"><Icon name="inbox" /><span class="nav-label">Needs you</span></a>
-      <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/cv-studio') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/cv-studio') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes" title="Documents"><Icon iconKey="resumes" name="description" /><span class="nav-label">Documents</span></a>
-      <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources" title="Sources"><Icon iconKey="sources" name="travel_explore" /><span class="nav-label">Sources</span></a>
-      <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences" title="Preferences"><Icon iconKey="settings" name="settings" /><span class="nav-label">Preferences</span></a>
+      {#each PRIMARY_NAVIGATION as item (item.id)}
+        <a
+          class:active={isNavigationItemActive(page.url.pathname, item)}
+          aria-current={isNavigationItemActive(page.url.pathname, item) ? 'page' : undefined}
+          href={item.href}
+          title={item.label}
+        >
+          <Icon name={item.icon ?? 'circle'} iconKey={item.iconKey} />
+          <span class="nav-label">{item.label}</span>
+        </a>
+      {/each}
       <span class="nav-section-label">MANAGE</span>
       <details class="nav-more" bind:open={navMoreOpen}>
-        <summary bind:this={navMoreSummary} class:active={moreDestinationActive} aria-label="Manage destinations" title="Manage destinations"><Icon name="more_horiz" /><span class="nav-label">Manage</span><span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span></summary>
+        <summary bind:this={navMoreSummary} class:active={moreDestinationActive} aria-label="Manage destinations" title="Manage destinations">
+          <Icon name="more_horiz" />
+          <span class="nav-label">Manage</span>
+          <span class="nav-more-chevron" aria-hidden="true"><Icon name="expand_more" size={18} /></span>
+        </summary>
         <div class="nav-more-menu">
-          <span class="nav-menu-section-label">ACTIVITY</span>
-          <a class:active={page.url.pathname.startsWith('/coming-up')} aria-current={page.url.pathname.startsWith('/coming-up') ? 'page' : undefined} href="/coming-up">Coming Up</a>
-          <a class:active={page.url.pathname.startsWith('/progress')} aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined} href="/progress">Progress</a>
-          <a class:active={page.url.pathname.startsWith('/insights') } aria-current={page.url.pathname.startsWith('/insights') ? 'page' : undefined} href="/insights">Insights</a>
-          <a class:active={page.url.pathname.startsWith('/application-sessions') } aria-current={page.url.pathname.startsWith('/application-sessions') ? 'page' : undefined} href="/application-sessions">Automation sessions</a>
-
-          <span class="nav-menu-section-label">ACCOUNTS & ACCESS</span>
-          <a class:active={page.url.pathname.startsWith('/accounts') } aria-current={page.url.pathname.startsWith('/accounts') ? 'page' : undefined} href="/accounts">Connected accounts</a>
-          <a class:active={page.url.pathname.startsWith('/browser-profiles') } aria-current={page.url.pathname.startsWith('/browser-profiles') ? 'page' : undefined} href="/browser-profiles">Browser profiles</a>
-          <a class:active={page.url.pathname.startsWith('/extension') } aria-current={page.url.pathname.startsWith('/extension') ? 'page' : undefined} href="/extension">Browser extension</a>
-          <a class:active={page.url.pathname.startsWith('/vault') } aria-current={page.url.pathname.startsWith('/vault') ? 'page' : undefined} href="/vault">Credential vault</a>
-
-          <span class="nav-menu-section-label">TOOLS</span>
-          <a class:active={page.url.pathname.startsWith('/categories') } aria-current={page.url.pathname.startsWith('/categories') ? 'page' : undefined} href="/categories">Job categories</a>
-          <a class:active={page.url.pathname.startsWith('/plugins') } aria-current={page.url.pathname.startsWith('/plugins') ? 'page' : undefined} href="/plugins">Plugins</a>
-          {#each $pluginPages.filter((item) => data.plugins.some((plugin) => plugin.id === item.pluginId && plugin.permissions.includes('ui.navigation'))) as pluginPage (pluginPage.pluginId + ':' + pluginPage.id)}
-            <a class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id} aria-current={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id ? 'page' : undefined} href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)} title={pluginPage.title}><Icon name="extension" /><span class="nav-label">{pluginPage.title}</span></a>
+          {#each MANAGEMENT_NAVIGATION as group (group.id)}
+            <span class="nav-menu-section-label">{group.label}</span>
+            {#each group.items as item (item.id)}
+              <a
+                class:active={isNavigationItemActive(page.url.pathname, item)}
+                aria-current={isNavigationItemActive(page.url.pathname, item) ? 'page' : undefined}
+                href={item.href}
+              >{item.label}</a>
+            {/each}
+            {#if group.id === 'tools'}
+              {#each $pluginPages.filter((item) => data.plugins.some((plugin) => plugin.id === item.pluginId && plugin.permissions.includes('ui.navigation'))) as pluginPage (pluginPage.pluginId + ':' + pluginPage.id)}
+                <a
+                  class:active={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id}
+                  aria-current={page.url.pathname === '/plugins/' + pluginPage.pluginId && activePluginPageId === pluginPage.id ? 'page' : undefined}
+                  href={'/plugins/' + pluginPage.pluginId + '?page=' + encodeURIComponent(pluginPage.id)}
+                  title={pluginPage.title}
+                ><Icon name="extension" /><span class="nav-label">{pluginPage.title}</span></a>
+              {/each}
+            {/if}
           {/each}
-
-          <span class="nav-menu-section-label">SYSTEM</span>
-          <a class:active={page.url.pathname.startsWith('/diagnostics') } aria-current={page.url.pathname.startsWith('/diagnostics') ? 'page' : undefined} href="/diagnostics">System diagnostics</a>
         </div>
       </details>
     </nav>
@@ -357,12 +367,16 @@
   </header>
 
   <nav class="mobile-bottom-nav" aria-label="Quick navigation">
-    <a class:active={page.url.pathname === '/'} aria-current={page.url.pathname === '/' ? 'page' : undefined} href="/"><Icon iconKey="jobs" name="work" size={20} /><span>Jobs</span></a>
-    <a class:active={page.url.pathname.startsWith('/applications') || page.url.pathname.startsWith('/application-sessions')} aria-current={page.url.pathname.startsWith('/applications') ? 'page' : undefined} href="/applications"><Icon iconKey="applications" name="assignment" size={20} /><span>Apps</span></a>
-    <a class:active={page.url.pathname.startsWith('/needs-you')} aria-current={page.url.pathname.startsWith('/needs-you') ? 'page' : undefined} href="/needs-you"><Icon name="inbox" size={20} /><span>Needs you</span></a>
-    <a class:active={page.url.pathname.startsWith('/sources')} aria-current={page.url.pathname.startsWith('/sources') ? 'page' : undefined} href="/sources"><Icon iconKey="sources" name="travel_explore" size={20} /><span>Sources</span></a>
-    <a class:active={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/cv-studio') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters')} aria-current={page.url.pathname.startsWith('/resumes') || page.url.pathname.startsWith('/resume-builder') || page.url.pathname.startsWith('/cv-studio') || page.url.pathname.startsWith('/tailor') || page.url.pathname.startsWith('/cover-letters') ? 'page' : undefined} href="/resumes"><Icon iconKey="resumes" name="description" size={20} /><span>Documents</span></a>
-    <a class:active={page.url.pathname.startsWith('/preferences')} aria-current={page.url.pathname.startsWith('/preferences') ? 'page' : undefined} href="/preferences"><Icon iconKey="settings" name="settings" size={20} /><span>Settings</span></a>
+    {#each MOBILE_NAVIGATION as item (item.id)}
+      <a
+        class:active={isNavigationItemActive(page.url.pathname, item)}
+        aria-current={isNavigationItemActive(page.url.pathname, item) ? 'page' : undefined}
+        href={item.href}
+      >
+        <Icon name={item.icon ?? 'circle'} iconKey={item.iconKey} size={20} />
+        <span>{item.label}</span>
+      </a>
+    {/each}
   </nav>
 {/if}
 

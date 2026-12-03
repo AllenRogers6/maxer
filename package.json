@@ -18,9 +18,9 @@
     "preview": "vite preview --host 127.0.0.1",
     "start": "node --env-file-if-exists=.env scripts/start.mjs",
     "worker": "node --env-file-if-exists=.env node_modules/tsx/dist/cli.mjs src/lib/server/worker.ts",
-    "authorize:mailbox": "node scripts/authorize-mailbox-oauth.mjs",
+    "authorize:mailbox": "node --env-file-if-exists=.env scripts/authorize-mailbox-oauth.mjs",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "check:all": "npm run lint && npm run docs:check && npm run check && npm run test:cli && npm run test:twice && npm run test:component-dom && npm run build",
+    "check:all": "npm run lint && npm run docs:check && npm run check && npm run test:cli && npm run test:workspace-transfer && npm run test:twice && npm run test:component-dom && npm run build",
     "test": "svelte-kit sync && vitest run",
     "test:twice": "svelte-kit sync && vitest run && vitest run",
     "test:watch": "svelte-kit sync && vitest",
@@ -29,6 +29,7 @@
     "test:e2e": "node scripts/run-playwright-e2e.mjs",
     "db:backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "db:restore": "node --env-file-if-exists=.env scripts/restore.mjs",
+    "db:verify": "node --env-file-if-exists=.env scripts/verify-backup.mjs",
     "test:backup-restore": "tsx scripts/rehearse-backup-restore.ts",
     "test:worker-restart": "tsx scripts/rehearse-worker-restart.ts",
     "test:worker-active-crawl": "tsx scripts/rehearse-worker-active-crawl.ts",
@@ -53,7 +54,7 @@
     "desktop:bundle-worker": "esbuild src/lib/server/worker.ts --bundle --platform=node --format=esm --packages=external --outfile=worker.mjs",
     "test:ats-hermetic": "svelte-kit sync && vitest run src/lib/application-adapters.test.ts src/lib/application-adapter-config.test.ts src/lib/server/application-form-model.test.ts src/lib/server/application-field-evidence.test.ts src/lib/server/application-adapter-contracts.test.ts src/lib/server/application-submission-payload.test.ts src/lib/server/browser-driver.test.ts src/lib/server/browser-assistance.test.ts src/lib/international-profile.test.ts && npm run test:ats-browser-fixtures",
     "test:mutation": "node scripts/run-mutation-tests.mjs",
-    "verify": "npm run lint && npm run docs:check && npm run check && npm run test:cli && npm run test:twice && npm run test:component-dom && npm run build && npm run test:ats-hermetic && npm run test:api && npm run test:api-security && npm run test:backup-restore && npm run test:application-recovery && npm run test:managed-browser-recovery && npm run test:worker-restart && npm run test:worker-active-crawl && npm run test:employer-refresh-workers && npm run test:browser-worker && npm run test:desktop && npm run test:e2e",
+    "verify": "npm run lint && npm run docs:check && npm run check && npm run test:cli && npm run test:twice && npm run test:component-dom && npm run build && npm run test:ats-hermetic && npm run test:api && npm run test:api-security && npm run test:backup-restore && npm run test:workspace-transfer && npm run test:application-recovery && npm run test:managed-browser-recovery && npm run test:worker-restart && npm run test:worker-active-crawl && npm run test:employer-refresh-workers && npm run test:browser-worker && npm run test:desktop && npm run test:e2e",
     "test:ats-browser-fixtures": "playwright install chromium && playwright test --config=playwright.ats.config.ts",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
@@ -75,7 +76,16 @@
     "test:cli": "node --test scripts/maxer-cli-core.test.mjs",
     "audit:unused": "npx --yes knip@6.49.0 --reporter compact",
     "audit:duplicates": "npx --yes jscpd@5.4.3 src scripts desktop browser-extension python e2e --no-colors",
-    "audit:repository": "npm run audit:unused && npm run audit:duplicates"
+    "audit:repository": "npm run audit:unused && npm run audit:duplicates",
+    "desktop:dist:win-cross": "node scripts/build-windows-cross.mjs",
+    "desktop:portable:mac-cross": "node scripts/build-macos-portable-cross.mjs",
+    "test:resume-quality": "svelte-kit sync && vitest run src/lib/server/resume-tailoring-benchmark.test.ts src/lib/profile-experience.test.ts src/lib/profile-skills.test.ts src/lib/profile-records.test.ts src/lib/server/ai-document-assistance.test.ts src/lib/server/ai-document-assistance-onet.test.ts src/lib/server/api.resume-tailorings.test.ts src/lib/server/resume-matching.test.ts src/lib/server/resume-preparation.test.ts src/lib/server/structured-resume.test.ts src/lib/server/profile-skill-evidence.test.ts",
+    "desktop:dist:release": "node scripts/build-signed-desktop.mjs",
+    "test:ui-system": "svelte-kit sync && vitest run src/lib/ui/design-system-contracts.test.ts src/lib/ui/theme-bootstrap.test.ts src/lib/ui/theme.test.ts src/lib/ui/ui-consistency.test.ts src/lib/ui/route-layout-contracts.test.ts src/lib/ui/markup-contracts.test.ts src/lib/ui/preferences.test.ts src/lib/ui/icon-runtime.test.ts src/lib/ui/icons.test.ts src/lib/ui/text-diff.test.ts",
+    "test:pre-release-quality": "npm run test:resume-quality && npm run test:ui-system && npm run test:feature-journeys && npm run test:backup-restore",
+    "workspace:export": "node --env-file-if-exists=.env scripts/workspace-transfer.mjs export",
+    "workspace:import": "node --env-file-if-exists=.env scripts/workspace-transfer.mjs import",
+    "test:workspace-transfer": "node --test scripts/workspace-transfer.test.mjs"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "6.0.2",
@@ -118,5 +128,6 @@
   "license": "AGPL-3.0-or-later",
   "bin": {
     "maxer": "scripts/maxer-cli.mjs"
-  }
+  },
+  "author": "Maxer Project"
 }

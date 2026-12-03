@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
@@ -11,6 +11,10 @@ import {
   addCustomFeed,
   fetchCustomFeedJobs,
   listCustomFeeds,
+  listCustomFeedHealthHistory,
+  listCustomFeedHealthHistories,
+  MAX_CUSTOM_FEED_HEALTH_EVENTS,
+  pruneCustomFeedHealthEvents,
   parseCustomFeedContent,
   removeCustomFeed,
   recordCustomFeedCheck,
@@ -157,6 +161,169 @@ describe('custom feed configuration', () => {
     expect(listCustomFeeds()).toHaveLength(0);
   });
 
+  it('prunes custom feed health history to the newest global cap', () => {
+    const first = addCustomFeed({
+      displayName: 'First retention feed',
+      feedUrl: 'https://feeds.example.net/first-retention.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const second = addCustomFeed({
+      displayName: 'Second retention feed',
+      feedUrl: 'https://feeds.example.net/second-retention.json',
+      feedFormat: 'json',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const insertedIds: number[] = [];
+    for (let index = 0; index < 4; index += 1) {
+      recordCustomFeedCheck(index % 2 === 0 ? first.id : second.id, {
+        checkedAt: new Date(Date.UTC(2026, 1, 1, 0, index)).toISOString(),
+        jobCount: index,
+        error: null
+      });
+      const row = getDatabase().sqlite.prepare(
+        'SELECT id FROM custom_feed_health_events ORDER BY id DESC LIMIT 1'
+      ).get() as { id: number };
+      insertedIds.push(row.id);
+    }
+
+    pruneCustomFeedHealthEvents(2);
+    const retained = getDatabase().sqlite.prepare(
+      'SELECT id FROM custom_feed_health_events ORDER BY id'
+    ).all() as Array<{ id: number }>;
+    expect(retained.map((row) => row.id)).toEqual(insertedIds.slice(-2));
+    expect(MAX_CUSTOM_FEED_HEALTH_EVENTS).toBe(12_000);
+  });
+
+  it('records the initial test performed when a custom feed is created', () => {
+    const feed = addCustomFeed({
+      displayName: 'Initial Health Check',
+      feedUrl: 'https://feeds.example.net/initial-health.xml',
+      feedFormat: 'auto',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true,
+      initialTest: {
+        checkedAt: '2026-12-02T12:00:00.000Z',
+        durationMs: 340,
+        jobCount: 7,
+        detectedFormat: 'atom'
+      }
+    });
+
+    expect(feed.lastCheckedAt).toBe('2026-12-02T12:00:00.000Z');
+    expect(feed.lastJobCount).toBe(7);
+    recordCustomFeedCheck(feed.id, {
+      checkedAt: '2026-12-02T12:01:00.000Z',
+      durationMs: 15,
+      jobCount: 0,
+      error: '   '
+    });
+    expect(listCustomFeedHealthHistory(feed.id).events[0]).toMatchObject({
+      status: 'failure',
+      errorMessage: 'Feed check failed.'
+    });
+    expect(listCustomFeedHealthHistory(feed.id).events[1]).toMatchObject({
+      status: 'success',
+      checkedAt: '2026-12-02T12:00:00.000Z',
+      durationMs: 340,
+      jobCount: 7,
+      detectedFormat: 'atom',
+      errorMessage: null
+    });
+  });
+
+  it('keeps bounded, paginated custom feed health history and cascades it on deletion', () => {
+    const feed = addCustomFeed({
+      displayName: 'Health History Feed',
+      feedUrl: 'https://feeds.example.net/health-history.xml',
+      feedFormat: 'auto',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+
+    for (let index = 0; index < 102; index += 1) {
+      recordCustomFeedCheck(feed.id, {
+        checkedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+        durationMs: index * 10,
+        jobCount: index,
+        detectedFormat: 'rss',
+        error: index % 2 === 0 ? null : 'Feed request failed'
+      });
+    }
+
+    const count = getDatabase().sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM custom_feed_health_events WHERE feed_id = ?'
+    ).get(feed.id) as { count: number };
+    expect(count.count).toBe(100);
+
+    const recent = listCustomFeedHealthHistory(feed.id, 2);
+    expect(recent.events).toHaveLength(2);
+    expect(recent.events[0]).toMatchObject({
+      status: 'failure',
+      durationMs: 1010,
+      jobCount: 101,
+      detectedFormat: 'rss',
+      errorMessage: 'Feed request failed'
+    });
+    expect(recent.hasMore).toBe(true);
+
+    const older = listCustomFeedHealthHistory(feed.id, 2, recent.events[1]?.id);
+    expect(older.events).toHaveLength(2);
+    expect(older.events[0]?.id).toBeLessThan(recent.events[1]?.id ?? Infinity);
+
+    expect(removeCustomFeed(feed.id)).toBe(true);
+    expect(getDatabase().sqlite.prepare(
+      'SELECT 1 FROM custom_feed_health_events WHERE feed_id = ? LIMIT 1'
+    ).get(feed.id)).toBeUndefined();
+  });
+
+  it('loads recent health histories for many feeds in one grouped result', () => {
+    const first = addCustomFeed({
+      displayName: 'First History Feed',
+      feedUrl: 'https://feeds.example.net/first-history.xml',
+      feedFormat: 'rss',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const second = addCustomFeed({
+      displayName: 'Second History Feed',
+      feedUrl: 'https://feeds.example.net/second-history.xml',
+      feedFormat: 'rss',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    recordCustomFeedCheck(first.id, {
+      checkedAt: '2026-01-01T00:00:00.000Z',
+      jobCount: 2,
+      error: null
+    });
+    recordCustomFeedCheck(second.id, {
+      checkedAt: '2026-01-01T00:01:00.000Z',
+      jobCount: 1,
+      error: 'Feed timed out'
+    });
+
+    expect(listCustomFeedHealthHistories([first.id, second.id, first.id], 5)).toEqual({
+      [first.id]: {
+        events: [expect.objectContaining({ status: 'success', jobCount: 2 })],
+        hasMore: false
+      },
+      [second.id]: {
+        events: [expect.objectContaining({ status: 'failure', errorMessage: 'Feed timed out' })],
+        hasMore: false
+      }
+    });
+    expect(listCustomFeedHealthHistories([], 5)).toEqual({});
+  });
+
   it('publishes a source tombstone and removes orphaned postings when a custom feed is deleted', () => {
     const feedUrl = 'https://feeds.example.net/deleted-source.xml';
     const feed = addCustomFeed({
@@ -256,5 +423,56 @@ describe('custom feed configuration', () => {
     });
     getDatabase().sqlite.prepare('UPDATE custom_feeds SET access_confirmed = 0 WHERE id = ?').run(feed.id);
     expect(() => updateCustomFeed(feed.id, { enabled: true })).toThrow(/confirm/i);
+  });
+
+  it('backfills existing custom feed check results during schema migration', () => {
+    const successful = addCustomFeed({
+      displayName: 'Legacy successful feed',
+      feedUrl: 'https://feeds.example.net/legacy-success.xml',
+      feedFormat: 'auto',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const failed = addCustomFeed({
+      displayName: 'Legacy failed feed',
+      feedUrl: 'https://feeds.example.net/legacy-failure.xml',
+      feedFormat: 'auto',
+      permissionBasis: 'terms_of_service',
+      termsUrl: 'https://feeds.example.net/terms',
+      accessConfirmed: true
+    });
+    const client = getDatabase().sqlite;
+    client.prepare(
+      'UPDATE custom_feeds SET last_checked_at = ?, last_job_count = ?, last_error = ? WHERE id = ?'
+    ).run('2026-11-30T10:00:00.000Z', 13, null, successful.id);
+    client.prepare(
+      'UPDATE custom_feeds SET last_checked_at = ?, last_job_count = ?, last_error = ? WHERE id = ?'
+    ).run('2026-11-30T11:00:00.000Z', 0, 'Legacy feed unavailable', failed.id);
+
+    client.exec('DROP TABLE custom_feed_health_events');
+    const migration = readFileSync(
+      join(process.cwd(), 'drizzle/0141_custom_feed_health_history.sql'),
+      'utf8'
+    );
+    client.exec(migration);
+
+    expect(listCustomFeedHealthHistory(successful.id).events).toMatchObject([{
+      status: 'success',
+      checkedAt: '2026-11-30T10:00:00.000Z',
+      durationMs: 0,
+      jobCount: 13,
+      errorMessage: null
+    }]);
+    expect(listCustomFeedHealthHistory(failed.id).events).toMatchObject([{
+      status: 'failure',
+      checkedAt: '2026-11-30T11:00:00.000Z',
+      jobCount: 0,
+      errorMessage: 'Legacy feed unavailable'
+    }]);
+    const retained = client.prepare(
+      'SELECT COUNT(*) AS count FROM custom_feed_health_events'
+    ).get() as { count: number };
+    expect(retained.count).toBeLessThanOrEqual(MAX_CUSTOM_FEED_HEALTH_EVENTS);
   });
 });

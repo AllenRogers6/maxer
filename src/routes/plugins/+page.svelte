@@ -28,6 +28,8 @@
     {id:'jobs.modify',label:'Modify saved jobs',description:'Save or hide jobs through Maxer’s existing job controls.'},
     {id:'jobs.decorate',label:'Extend job cards',description:'Add badges or display-only score adjustments.'},
     {id:'applications.read',label:'Read application data',description:'Read limited application status and employer details.'},
+    {id:'planner.read',label:'Read planner summaries',description:'Read upcoming planner item titles, types, dates, and completion state.'},
+    {id:'networking.read',label:'Read networking summaries',description:'Read contact names, organizations, roles, relationship type, status, and follow-up/last-contacted dates; never private notes or direct contact details.'},
     {id:'storage',label:'Plugin storage',description:'Store small JSON settings in a plugin-specific namespace.'}
   ];
   const starterCode = `Maxer.registerPage({
@@ -57,6 +59,7 @@ Maxer.on('jobs.decorate', (job) => ({
   let busy=false;
   let error='';
   let notice='';
+  let starterBusyId = '';
   type PackageInspection = {
     manifest: {
       manifestVersion: 1; id?: string; name: string; version: string; author?: string; description: string;
@@ -201,6 +204,27 @@ Maxer.on('jobs.decorate', (job) => ({
     }catch(reason){error=reason instanceof Error?reason.message:'Plugin package could not be installed.'}
     finally{fileBusy=false;fileBusyLabel=''}
   }
+  async function installStarter(starterId: string) {
+    starterBusyId = starterId;
+    error = '';
+    notice = '';
+    try {
+      const response = await fetch('/api/plugins', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ starterId })
+      });
+      const result = await response.json() as { id?: string; error?: string };
+      if (!response.ok || !result.id) throw new Error(result.error ?? 'Plugin starter could not be installed.');
+      await invalidateAll();
+      plugins = [...data.plugins];
+      notice = 'Starter installed disabled. Configure it and review its permissions before enabling it.';
+    } catch (reason) {
+      error = reason instanceof Error ? reason.message : 'Plugin starter could not be installed.';
+    } finally {
+      starterBusyId = '';
+    }
+  }
   function createNew(){selected=null;name='';version='1.0.0';description='';matchTermsText='';excludeTermsText='';scoreAdjustment=0;badge='';categorySlugs=[];sourceCode='';permissions=[];dialogOpen=true}
   function togglePermission(permission:PluginPermission,checked:boolean){permissions=checked?[...new Set([...permissions,permission])]:permissions.filter((item)=>item!==permission)}
   function loadStarterCode(){
@@ -223,6 +247,28 @@ Maxer.on('jobs.decorate', (job) => ({
     <div class="plugin-capability-grid"><span>Register custom plugin pages</span><span>Extend job cards with hooks</span><span>Read limited job/application data</span><span>React to app events</span><span>Use namespaced JSON storage</span><span>Show in-app notifications</span></div>
     <p class="fine-print">Plugins receive no filesystem, Node.js, vault, browser-profile, credential, screening-answer, or submission APIs. Direct network APIs are blocked, but plugin code can navigate its own frame and send data in that URL. This is not a complete network-egress sandbox. Enable only code you wrote or carefully reviewed and trust. Every Maxer API capability is permission-gated.</p>
   </Card>
+  {#if notice}<p class="fine-print" role="status">{notice}</p>{/if}
+  <section class="plugin-starter-section" aria-labelledby="plugin-starters-title">
+    <div class="plugin-starter-heading">
+      <div><h2 id="plugin-starters-title">Starter gallery</h2><p>Install a maintained local template as a starting point. Every starter is installed disabled; no remote code or background updates are involved.</p></div>
+    </div>
+    <div class="plugin-starter-grid">
+      {#each data.starters as starter (starter.id)}
+        <Card padding="md">
+          <div class="plugin-starter-card">
+            <div class="plugin-starter-title"><strong>{starter.name}</strong><Badge tone={starter.kind === 'javascript' ? 'info' : 'neutral'}>{starter.kind === 'javascript' ? 'JavaScript' : 'Rule pack'}</Badge></div>
+            <p>{starter.description}</p>
+            {#if starter.permissions.length}
+              <div class="chip-list"><span class="fine-print">Permissions:</span>{#each starter.permissions as permission}<Badge>{permission}</Badge>{/each}</div>
+            {:else}
+              <p class="fine-print">No executable code or runtime permissions.</p>
+            {/if}
+            <button class="secondary" type="button" disabled={Boolean(starterBusyId)} onclick={() => installStarter(starter.id)}>{starterBusyId === starter.id ? 'Installing…' : 'Install starter disabled'}</button>
+          </div>
+        </Card>
+      {/each}
+    </div>
+  </section>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if plugins.length}
     <section class="plugin-grid">
@@ -355,6 +401,15 @@ Maxer.on('jobs.decorate', (job) => ({
 </main>
 
 <style>
+  .plugin-starter-section{display:grid;gap:12px}
+  .plugin-starter-heading h2{margin:0;font-size:1.05rem}
+  .plugin-starter-heading p{margin:.3rem 0 0;color:var(--mx-muted);font-size:.88rem;max-width:76ch}
+  .plugin-starter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+  .plugin-starter-card{display:grid;align-content:start;gap:12px}
+  .plugin-starter-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .plugin-starter-title strong{font-size:.95rem}
+  .plugin-starter-card>p{margin:0;color:var(--mx-muted);font-size:.86rem;line-height:1.5}
+  .plugin-starter-card button{justify-self:start}
   .plugin-capability-diff{display:grid;gap:14px;min-width:0}
   .plugin-capability-diff section{display:grid;gap:8px;padding:12px;border:1px solid var(--mx-border);border-radius:11px;background:var(--mx-surface-muted)}
   .plugin-capability-diff h3{margin:0;font-size:12px}

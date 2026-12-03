@@ -538,6 +538,7 @@
         browserTorPort = result.preferences.browserTorPort ?? 9050;
         applicationPreparationNotice = 'Application preparation settings saved.';
       }
+      return undefined;
     }).catch((error: unknown) => {
       if (version === applicationPreparationSaveVersion) {
         applicationPreparationError = error instanceof Error ? error.message : 'Application preparation settings could not be saved.';
@@ -1528,8 +1529,8 @@
     description="Configure how Maxer looks and works, what it searches, and how your local workspace is protected."
   >
     <svelte:fragment slot="actions">
-
-    <a  class="secondary" href="/">Back to jobs</a>
+      <a class="secondary" href="/personalization">Personalization profiles</a>
+      <a class="secondary" href="/">Back to jobs</a>
     </svelte:fragment>
   </PageHeader>
   {#if notice}<p class="notice settings-feedback" role="status">{notice}</p>{/if}

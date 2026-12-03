@@ -314,6 +314,7 @@ export async function syncOnetDatabase(): Promise<{ occupations: number; titles:
     const addWorkValue = client.prepare('INSERT INTO onet_work_values(occupation_code,value_code,value_score) VALUES(?,?,?)');
     for (const item of validWorkValues) addWorkValue.run(item.code, item.value, item.score);
   })();
+  onetOccupationSkillProfileCache.clear();
   client.prepare('DELETE FROM recommendation_cache').run();
   enqueueRecommendationTask('recommendation_precompute','recommendation-precompute:onet-sync:' + randomUUID(),{},6);
   return { occupations: occupations.length, titles: titles.length, related: validRelated.length, interests: validInterests.length, jobZones: validJobZones.length, transferableSkills: validTransferableSkills.length, softwareSkills: validSoftwareSkills.length, tasks: validTasks.length, workValues: validWorkValues.length };
@@ -339,6 +340,60 @@ export function getOnetRelatedOccupations(title: string, limit = 12) {
     .all(occupation.code, clamp(Math.floor(limit), 1, 20)) as Array<{ code: string; title: string; tier: string; position: number }>;
 }
 
+type OnetOccupationSkillProfile = {
+  occupationCode: string;
+  occupationTitle: string;
+  skills: Array<{ name: string; importanceScore: number; levelScore: number; kind: 'transferable' | 'software' }>;
+};
+const onetOccupationSkillProfileCache = new Map<string, OnetOccupationSkillProfile | null>();
+
+export function getOnetOccupationSkillProfile(title: string, limit = 24): OnetOccupationSkillProfile | null {
+  const titleKey = normalizeTitle(title);
+  if (!titleKey) return null;
+  const safeLimit = clamp(Number.isFinite(limit) ? Math.floor(limit) : 24, 1, 40);
+  const cacheKey = titleKey + ':' + safeLimit;
+  if (onetOccupationSkillProfileCache.has(cacheKey)) return onetOccupationSkillProfileCache.get(cacheKey) ?? null;
+  const occupation = getOnetOccupation(title);
+  if (!occupation) {
+    onetOccupationSkillProfileCache.set(cacheKey, null);
+    return null;
+  }
+  const occupationCacheKey = 'code:' + occupation.code + ':' + safeLimit;
+  const cachedOccupation = onetOccupationSkillProfileCache.get(occupationCacheKey);
+  if (cachedOccupation) {
+    onetOccupationSkillProfileCache.set(cacheKey, cachedOccupation);
+    return cachedOccupation;
+  }
+  const client = getDatabase().sqlite;
+  const transferable = client.prepare(
+    'SELECT skill_name AS name, importance_score AS importanceScore, level_score AS levelScore ' +
+    'FROM onet_occupation_transferable_skills WHERE occupation_code = ? ' +
+    'ORDER BY importance_score DESC, level_score DESC, skill_name COLLATE NOCASE LIMIT ?'
+  ).all(occupation.code, safeLimit) as Array<{ name: string; importanceScore: number; levelScore: number }>;
+  const software = client.prepare(
+    'SELECT software_skill AS name, CASE WHEN in_demand = 1 THEN 5 WHEN hot_technology = 1 THEN 4 ELSE 3 END AS importanceScore, ' +
+    '0 AS levelScore FROM onet_occupation_software_skills WHERE occupation_code = ? ' +
+    'ORDER BY in_demand DESC, hot_technology DESC, software_skill COLLATE NOCASE LIMIT ?'
+  ).all(occupation.code, safeLimit) as Array<{ name: string; importanceScore: number; levelScore: number }>;
+  const unique = new Map<string, { name: string; importanceScore: number; levelScore: number; kind: 'transferable' | 'software' }>();
+  for (const item of transferable) {
+    const key = normalizeTitle(item.name);
+    if (key) unique.set(key, { ...item, kind: 'transferable' });
+  }
+  for (const item of software) {
+    const key = normalizeTitle(item.name);
+    if (key && !unique.has(key)) unique.set(key, { ...item, kind: 'software' });
+  }
+  const skills = [...unique.values()]
+    .toSorted((left, right) => right.importanceScore - left.importanceScore ||
+      right.levelScore - left.levelScore || left.name.localeCompare(right.name))
+    .slice(0, safeLimit);
+  const profile = { occupationCode: occupation.code, occupationTitle: occupation.title, skills };
+  if (onetOccupationSkillProfileCache.size >= 512) onetOccupationSkillProfileCache.clear();
+  onetOccupationSkillProfileCache.set(cacheKey, profile);
+  onetOccupationSkillProfileCache.set(occupationCacheKey, profile);
+  return profile;
+}
 export function onetSimilarity(left: string, right: string): number {
   const a = getOnetOccupation(left), b = getOnetOccupation(right); if (!a || !b) return 0; if (a.code === b.code) return 1;
   const match = getDatabase().sqlite.prepare('SELECT relatedness_tier AS tier,position FROM onet_related_occupations WHERE occupation_code=? AND related_code=? LIMIT 1').get(a.code, b.code) as { tier: string; position: number } | undefined;
@@ -386,9 +441,10 @@ export function assessJobQuality(job: JobQualityInput): JobQualityAssessment {
     add('consumer_email_contact','warning','A recruiting contact uses a consumer email provider. Verify the sender through the employer’s official website before sharing personal information.');
   }
   if (!platform && applyHost) {
-    const employerTokens = job.employerName.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}]+/gu, ' ').split(/\s+/).filter((token) => token.length >= 3 && !['inc','llc','ltd','limited','corp','corporation','company','co','plc','gmbh'].includes(token));
-    const hostTokens = applyHost.split('.').flatMap((part) => part.split(/[^a-z0-9]+/)).filter((token) => token.length >= 3);
-    if (employerTokens.length && !employerTokens.some((token) => hostTokens.includes(token))) {
+    const genericEmployerTokens = new Set(['inc','llc','ltd','limited','corp','corporation','company','co','plc','gmbh']);
+    const employerTokens = job.employerName.normalize('NFKC').toLocaleLowerCase('en-US').replace(/[^\p{L}\p{N}]+/gu, ' ').split(/\s+/).filter((token) => token.length >= 3 && !genericEmployerTokens.has(token));
+    const hostTokens = new Set(applyHost.split('.').flatMap((part) => part.split(/[^a-z0-9]+/)).filter((token) => token.length >= 3));
+    if (employerTokens.length && !employerTokens.some((token) => hostTokens.has(token))) {
       add('employer_apply_host_unmatched','warning','The application host does not visibly match the employer name. Confirm that the destination is linked from the employer’s official careers site.');
     }
   }

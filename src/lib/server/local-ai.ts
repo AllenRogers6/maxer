@@ -1,3 +1,4 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants, accessSync, chmodSync, closeSync, createReadStream, createWriteStream, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { open as openFile, readFile } from 'node:fs/promises';
@@ -507,6 +508,12 @@ export function getLocalAiModels(): LocalAiModel[] {
   return MODELS.map((model) => ({ ...model }));
 }
 
+function getLocalAiModelDefinition(modelId: string): LocalAiModel {
+  const model = MODELS.find((candidate) => candidate.id === modelId);
+  if (!model) throw new Error('The requested local AI model is not in the supported catalog.');
+  return model;
+}
+
 export async function searchHuggingFaceModels(query: string, includeAbliterated = false, cursor?: string): Promise<LocalAiModelSearchPage> {
   const cleanQuery = query.trim().replace(/\s+/g, ' ');
   if (cleanQuery.length > 80 || (cleanQuery.length < 2 && !includeAbliterated)) {
@@ -866,7 +873,8 @@ export async function detectLocalAiHardware(force = false): Promise<LocalAiHardw
     try {
       const parsed = JSON.parse(output) as { SPDisplaysDataType?: Array<Record<string, unknown>> };
       for (const item of parsed.SPDisplaysDataType ?? []) {
-        const name = String(item.sppci_model ?? item._name ?? 'Apple GPU');
+        // oxlint-disable-next-line eslint/no-underscore-dangle -- required external runtime or provider field name.
+const name = String(item.sppci_model ?? item._name ?? 'Apple GPU');
         const memoryText = String(item.spdisplays_vram ?? '');
         const memoryMatch = /(\d+)\s*(GB|MB)/i.exec(memoryText);
         const memoryBytes = memoryMatch
@@ -2369,7 +2377,7 @@ export async function startLocalAiInstall(
       } catch (error) {
         await saveSettings({ enabled: false });
         throw new Error('The model and runtime were installed, but the inference test failed. Maxer disabled local generation until the model is repaired or replaced. ' +
-          (error instanceof Error ? error.message : 'Unknown inference error.'));
+          (error instanceof Error ? error.message : 'Unknown inference error.'), { cause: error });
       }
       setInstallState({
         status: 'completed',
@@ -2759,7 +2767,7 @@ export async function completeLocalAi(
     return content;
   } catch (error) {
     if (error instanceof Error && /local model returned HTTP|returned no document|hardware safety check/.test(error.message)) throw error;
-    throw new Error('The local model could not be reached. Your draft has not been changed.');
+    throw new Error('The local model could not be reached. Your draft has not been changed.', { cause: error });
   } finally {
     activeLocalAiRequests = Math.max(0, activeLocalAiRequests - 1);
     if (activeLocalAiRequests === 0) refreshLocalAiIdleTimer();
@@ -2858,15 +2866,27 @@ export function removeManagedLocalAiFiles(): void {
   stopLocalAiServer();
   const settings = getLocalAiSettings();
   const root = resolvePath(getDataDirectory(), 'local-ai');
-  for (const directoryName of ['models', 'runtime']) {
-    const target = join(root, directoryName);
-    try {
-      const info = lstatSync(target);
-      if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('Refusing to remove an unexpected local AI storage path.');
-      rmSync(target, { recursive: true, force: true });
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
-      throw error;
+  let rootExists = true;
+  try {
+    const rootInfo = lstatSync(root);
+    if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
+      throw new Error('Refusing to remove an unexpected local AI storage path.');
+    }
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+    rootExists = false;
+  }
+  if (rootExists) {
+    for (const directoryName of ['models', 'runtime']) {
+      const target = join(root, directoryName);
+      try {
+        const info = lstatSync(target);
+        if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('Refusing to remove an unexpected local AI storage path.');
+        rmSync(target, { recursive: true, force: true });
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
+        throw error;
+      }
     }
   }
   const managedRuntime = join(root, 'runtime');

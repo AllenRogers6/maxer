@@ -22,6 +22,21 @@ describe('shared resume requirement matching', () => {
     expect(ranked[0]).toMatchObject({ requirement: 'Resolve customer questions', id: 'support-bullet', matchScore: 2.67 });
   });
 
+  it('counts equivalent requirements once using the highest-priority weight', () => {
+    const evidence = 'Resolved customer support requests and documented outcomes.';
+    const single = scoreRequirementEvidence(evidence, [
+      { text: 'customer service', weight: 5 }
+    ]);
+    const repeated = scoreRequirementEvidence(evidence, [
+      { text: 'customer service', weight: 3 },
+      { text: 'customer support', weight: 5 },
+      { text: 'customer service', weight: 1 }
+    ]);
+
+    expect(repeated.score).toBe(single.score);
+    expect(repeated.matched).toEqual(['customer support']);
+  });
+
   it('weights requirement overlap and returns exact source provenance', () => {
     const evidence = [
       { id: 'bullet-1', source: 'experience', text: 'Resolved customer support requests and documented outcomes.' },

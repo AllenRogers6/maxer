@@ -6,7 +6,7 @@ const apiRoot = resolve(process.cwd(), 'src/routes/api');
 const localOrigin = 'http://127.0.0.1:4173';
 const resourceId = '00000000-0000-4000-8000-000000000001';
 
-type AccessPolicy = 'owner-session' | 'extension-token' | 'bearer-token' | 'cluster-signature';
+type AccessPolicy = 'owner-session' | 'extension-token' | 'bearer-token' | 'cluster-signature' | 'opaque-url-token';
 interface ApiOperation {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'OPTIONS';
   route: string;
@@ -42,6 +42,7 @@ function classifyAccessPolicy(source: string, operation: string): AccessPolicy |
   if (/authenticateBrowserExtension\s*\(/.test(source)) return 'extension-token';
   if (/hasValidBearerToken\s*\(/.test(source)) return 'bearer-token';
   if (/verifyClusterRequest\s*\(/.test(source)) return 'cluster-signature';
+  if (/resolveCalendarFeedOwner\s*\(/.test(source)) return 'opaque-url-token';
   if (/locals\.ownerId/.test(source) && /status\s*:\s*401/.test(source)) return 'owner-session';
   if (publicAuthOperations.has(operation)) return null;
   throw new Error(
@@ -109,6 +110,12 @@ test.describe('complete unauthenticated API access matrix', () => {
             response.status(),
             operation.method + ' ' + operation.route + ' must reject missing credentials'
           ).toBe(401);
+          break;
+        case 'opaque-url-token':
+          expect(
+            response.status(),
+            operation.method + ' ' + operation.route + ' must hide invalid capability URLs'
+          ).toBe(404);
           break;
         case 'bearer-token':
           expect(

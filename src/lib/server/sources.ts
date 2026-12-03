@@ -1,9 +1,10 @@
+// oxlint-disable eslint/no-await-in-loop -- preserve ordered browser state, stream backpressure, provider pagination/rate limits, and resource cleanup.
 import { z } from 'zod';
 import { normalizeJobDescription } from '#lib/job-content.js';
 import { fetchJsonWithCache } from './source-http-cache.js';
 import { parseHourlyPayRange, type HourlyPayRange } from './pay.js';
 
-export type SourceKind = 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'smartrecruiters' | 'workable' | 'personio' | 'jobicy' | 'himalayas' | 'remoteok' | 'adzuna' | 'usajobs' | 'careeronestop' | 'jooble' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'public_page';
+export type SourceKind = 'greenhouse' | 'lever' | 'ashby' | 'breezy' | 'recruitee' | 'teamtailor' | 'workday' | 'smartrecruiters' | 'workable' | 'personio' | 'jobicy' | 'himalayas' | 'remoteok' | 'adzuna' | 'usajobs' | 'careeronestop' | 'jooble' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' | 'remotive' | 'public_page';
 
 export interface SourceConfig {
   id: string;

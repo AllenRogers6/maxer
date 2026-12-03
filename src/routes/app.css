@@ -2,7 +2,7 @@
 
 /* Route-specific and authentication styling only. Shared resets, controls, and tokens live in design-system.css. */
 
-.auth-shell { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: radial-gradient(circle at 15% 10%, var(--mx-accent-soft), transparent 34%), var(--mx-background); }
+.auth-shell { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: var(--mx-background); }
 .auth-card { width: min(100%, 420px); padding: 38px; border: 1px solid var(--mx-border); border-radius: var(--mx-radius-dialog); background: var(--mx-surface); box-shadow: var(--mx-shadow); }
 .brand-mark { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 13px; background: var(--mx-accent); color: var(--mx-accent-foreground); font-size: 22px; font-weight: 800; }
 .brand-mark.small { width: 32px; height: 32px; border-radius: 10px; font-size: 16px; }

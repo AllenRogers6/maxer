@@ -1,7 +1,7 @@
 /* Compatibility layer for route-level classes and app-shell surfaces. Keep base controls and reusable primitives in design-system.css. */
 
 html {
-  min-width: 320px;
+  min-width: 300px;
   scroll-padding-top: 84px;
   background: var(--mx-background);
   color-scheme: light;
@@ -12,7 +12,7 @@ html[data-theme="dark"] { color-scheme: dark; }
 html[data-theme="light"] { color-scheme: light; }
 
 body {
-  min-width: 320px;
+  min-width: 300px;
   min-height: 100vh;
   overflow-x: clip;
   background: var(--mx-background);
@@ -291,7 +291,7 @@ html[data-ui-mode="simple"] .ui-advanced-only { display: none !important; }
 @media (min-width: 1101px) {
   .global-nav { transition:none; }
   :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) {
-    width:84px;
+    width:76px;
     overflow:visible;
     padding:18px 9px;
   }

@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { buildThemeVariables, defaultThemePreferences } from './theme.js';
+import { buildThemeVariables, defaultThemePreferences, THEME_PRESETS } from './theme.js';
+import { hasActiveNavigationItem, isNavigationItemActive, MANAGEMENT_NAVIGATION, MOBILE_NAVIGATION, PRIMARY_NAVIGATION } from './navigation.js';
+const navigation = readFileSync(new URL('./navigation.ts', import.meta.url), 'utf8');
 
 const routeRoot = fileURLToPath(new URL('../../routes/', import.meta.url));
 const componentRoot = fileURLToPath(new URL('../components/', import.meta.url));
@@ -41,6 +43,8 @@ const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svel
 const resumeBuilderPage = readFileSync(new URL('../../routes/resume-builder/+page.svelte', import.meta.url), 'utf8');
 const coverLettersPage = readFileSync(new URL('../../routes/cover-letters/[jobId]/+page.svelte', import.meta.url), 'utf8');
 const diagnosticsPage = readFileSync(new URL('../../routes/diagnostics/+page.svelte', import.meta.url), 'utf8');
+const diagnosticsServer = readFileSync(new URL('../../routes/diagnostics/+page.server.ts', import.meta.url), 'utf8');
+const workspaceStyles = readFileSync(new URL('../../routes/workspace-redesign.css', import.meta.url), 'utf8');
 const extensionPage = readFileSync(new URL('../../routes/extension/+page.svelte', import.meta.url), 'utf8');
 const needsYouPage = readFileSync(new URL('../../routes/needs-you/+page.svelte', import.meta.url), 'utf8');
 const tailorPage = readFileSync(new URL('../../routes/tailor/[jobId]/+page.svelte', import.meta.url), 'utf8');
@@ -120,7 +124,7 @@ describe('application UI consistency', () => {
   });
 
   it('uses one token owner for static fallbacks and keeps guest preview theme-aware', () => {
-    expect(designStyles).toContain('--mx-background: #F4F7F8');
+    expect(designStyles).toContain('--mx-background: #F3F6F4');
     expect(appStyles).not.toMatch(/--mx-[\w-]+\s*:/);
     expect(appStyles).not.toMatch(/color-scheme:\s*light/);
     expect((appStyles.match(/:root\s*\{/g) ?? [])).toHaveLength(0);
@@ -172,6 +176,70 @@ describe('application UI consistency', () => {
     expect(contrastRatio(foreground!, accent!)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('keeps theme text, muted labels, accents, and focus indicators accessible across presets', () => {
+    const presets = [...Object.keys(THEME_PRESETS), 'custom'] as Array<keyof typeof THEME_PRESETS | 'custom'>;
+    const custom = {
+      accent: '#B8C8D8',
+      background: '#F4F7F8',
+      surface: '#FFFFFF',
+      surfaceMuted: '#EDF3F3',
+      text: '#152428',
+      muted: '#52666A',
+      border: '#D9E4E3'
+    };
+
+    for (const preset of presets) {
+      for (const mode of ['light', 'dark'] as const) {
+        const tokens = buildThemeVariables({
+          ...defaultThemePreferences(),
+          mode,
+          preset,
+          custom
+        }, false);
+        expect(
+          contrastRatio(tokens['--mx-accent-foreground']!, tokens['--mx-accent']!)
+        ).toBeGreaterThanOrEqual(4.5);
+        for (const surface of ['--mx-background', '--mx-surface', '--mx-surface-muted']) {
+          expect(
+            contrastRatio(tokens['--mx-text']!, tokens[surface]!)
+          ).toBeGreaterThanOrEqual(4.5);
+          expect(
+            contrastRatio(tokens['--mx-muted']!, tokens[surface]!)
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+        expect(
+          contrastRatio(tokens['--mx-focus']!, tokens['--mx-surface']!)
+        ).toBeGreaterThanOrEqual(3);
+
+        for (const surface of ['--mx-background', '--mx-surface', '--mx-surface-muted']) {
+          expect(
+            contrastRatio(tokens['--mx-border']!, tokens[surface]!)
+          ).toBeGreaterThanOrEqual(3);
+        }
+
+        for (const [foreground, background] of [
+          ['--mx-success-foreground', '--mx-success'],
+          ['--mx-danger-foreground', '--mx-danger']
+        ] as const) {
+          expect(
+            contrastRatio(tokens[foreground]!, tokens[background]!)
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+
+        for (const [foreground, background] of [
+          ['--mx-success', '--mx-success-soft'],
+          ['--mx-warning', '--mx-warning-soft'],
+          ['--mx-danger', '--mx-danger-soft'],
+          ['--mx-info', '--mx-info-soft']
+        ] as const) {
+          expect(
+            contrastRatio(tokens[foreground]!, tokens[background]!)
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
   it('keeps stored resume metadata and original-file actions within the hover preview', () => {
     expect(resumesPage).toContain('font-size: .68rem;\n    font-weight: 700;');
     expect(resumesPage).toContain('color: #fff; font-size: .7rem; font-weight: 750;');
@@ -201,10 +269,10 @@ describe('application UI consistency', () => {
     expect(layout).toContain('class="sidebar-collapse-toggle"');
     expect(layout).toContain('aria-controls="primary-navigation"');
     expect(layout).toContain('class="nav-label"');
-    expect(layout).toContain('title="Jobs"');
-    expect(layout).toContain('title="Find My Career"');
+    expect(layout).toContain('title={item.label}');
+    expect(layout).toContain('PRIMARY_NAVIGATION as item');
     expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) {');
-    expect(themeOverrides).toContain('width:84px;');
+    expect(themeOverrides).toContain('width:76px;');
     expect(themeOverrides).toContain(':is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) nav > a,');
     expect(shellLayoutStyles).toContain('body:has(.global-nav.sidebar-collapsed) #main-content.route-transition');
     expect(themeOverrides).toContain('@media (max-width: 1100px) {\n  .global-nav .sidebar-collapse-toggle { display:none; }');
@@ -217,8 +285,8 @@ describe('application UI consistency', () => {
     });
     expect(pageHeaderKickers).toEqual([]);
     expect(pageHeader).not.toContain('ui-page-eyebrow');
-    expect(pageHeader).toContain('font-size:2rem');
-    expect(pageHeader).toContain('max-width:72ch');
+    expect(pageHeader).toContain('font-size: clamp(25px, 2.1vw, 31px)');
+    expect(pageHeader).toContain('max-width: 68ch');
   });
 
   it('keeps shared controls accessible and gives surfaces one elevation treatment', () => {
@@ -253,7 +321,7 @@ describe('application UI consistency', () => {
     expect(sharedCard).not.toContain('--mx-shadow');
     expect(dialog).toContain('<Icon name="close" size={19} />');
     expect(toastHost).toContain('<Icon name="close" size={16} />');
-    expect(designStyles).toContain('--mx-radius-card: 16px;');
+    expect(designStyles).toContain('--mx-radius-card: 12px;');
     expect(designStyles).toContain('--mx-gradient-surface: var(--mx-surface-muted);');
     expect(designStyles).toContain('scrollbar-color: var(--mx-border-strong) var(--mx-surface-muted)');
     expect(designStyles).toContain('::selection { background: var(--mx-accent-soft)');
@@ -452,12 +520,37 @@ describe('application UI consistency', () => {
     expect(layout).toContain('onkeydown={handleNavigationKeydown}');
     expect(layout).toContain('if (closeMobileMenu) mobileMenuToggle?.focus();');
     expect(layout).toContain('else if (closeMoreMenu) navMoreSummary?.focus();');
-    expect(layout).toContain("aria-current={page.url.pathname.startsWith('/progress') ? 'page' : undefined}");
+    expect(layout).toContain('MANAGEMENT_NAVIGATION as group');
+    expect(layout).toContain('MOBILE_NAVIGATION as item');
+    expect(layout).toContain('isNavigationItemActive(page.url.pathname, item)');
+    expect(navigation).toContain("pathname.startsWith(path + '/'");
+    expect(PRIMARY_NAVIGATION.map((item) => item.id)).toContain('documents');
+    expect(MANAGEMENT_NAVIGATION.flatMap((group) => group.items).map((item) => item.href)).toContain('/progress');
+    expect(MOBILE_NAVIGATION.map((item) => item.id)).toContain('applications');
+    expect(isNavigationItemActive('/application-sessions', PRIMARY_NAVIGATION.find((item) => item.id === 'applications')!)).toBe(false);
+    expect(hasActiveNavigationItem('/application-sessions')).toBe(true);
     expect(layout).toContain('navMoreOpen = false;');
   });
 
+  it('shows measured diagnostics health without claiming unmeasured platform state', () => {
+    expect(diagnosticsPage).toContain('Application health');
+    expect(diagnosticsPage).toContain('data.health.database.detail');
+    expect(diagnosticsPage).toContain('data.health.worker.detail');
+    expect(diagnosticsPage).toContain('data.health.sources.lastSuccessAt');
+    expect(diagnosticsPage).toContain('data.health.localAi.detail');
+    expect(diagnosticsPage).toContain('data.health.browser.detail');
+    expect(diagnosticsPage).toContain('data.health.backups.detail');
+    expect(diagnosticsServer).toContain("sqlite.pragma('quick_check(1)'");
+    expect(diagnosticsServer).toContain('getSearchSchedule()');
+    expect(diagnosticsServer).toContain('statfsSync(getDataDirectory())');
+    expect(diagnosticsServer).toContain('This does not run an inference health check.');
+    expect(diagnosticsServer).toContain('historical status, not a live connectivity probe.');
+    expect(workspaceStyles).toContain('#main-content .diagnostic-health-list');
+    expect(workspaceStyles).toContain('#main-content .diagnostic-health-item');
+  });
+
   it('keeps shared status and form assistance text readable', () => {
-    expect(badge).toContain('.ui-badge--sm{padding:4px 8px;font-size:11px}');
+    expect(badge).toContain('.ui-badge--sm { padding: 2px 6px; font-size: 10px; }');
   });
 
 
