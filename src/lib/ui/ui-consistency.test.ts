@@ -120,7 +120,7 @@ describe('application UI consistency', () => {
   });
 
   it('uses one token owner for static fallbacks and keeps guest preview theme-aware', () => {
-    expect(designStyles).toContain('--mx-background: #F6F7F8');
+    expect(designStyles).toContain('--mx-background: #F3F6F4');
     expect(appStyles).not.toMatch(/--mx-[\w-]+\s*:/);
     expect(appStyles).not.toMatch(/color-scheme:\s*light/);
     expect((appStyles.match(/:root\s*\{/g) ?? [])).toHaveLength(0);
@@ -281,8 +281,8 @@ describe('application UI consistency', () => {
     });
     expect(pageHeaderKickers).toEqual([]);
     expect(pageHeader).not.toContain('ui-page-eyebrow');
-    expect(pageHeader).toContain('font-size:2rem');
-    expect(pageHeader).toContain('max-width:72ch');
+    expect(pageHeader).toContain('font-size: clamp(25px, 2.1vw, 31px)');
+    expect(pageHeader).toContain('max-width: 68ch');
   });
 
   it('keeps shared controls accessible and gives surfaces one elevation treatment', () => {
