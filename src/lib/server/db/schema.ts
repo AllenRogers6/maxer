@@ -178,6 +178,30 @@ export const searchPresets = sqliteTable('search_presets', {
   updatedAt: text('updated_at').notNull()
 }, (table) => [uniqueIndex('search_presets_name_unique').on(sql.raw('lower(name)')), index('search_presets_updated_idx').on(table.updatedAt)]);
 
+export const workspacePersonalizationProfiles = sqliteTable('workspace_personalization_profiles', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  preferencesJson: text('preferences_json').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('workspace_personalization_profile_name_check', sql`length(${table.name}) between 1 and 80`),
+  check('workspace_personalization_profile_description_check', sql`length(${table.description}) <= 300`),
+  uniqueIndex('workspace_personalization_profiles_name_unique').on(sql.raw('lower(name)')),
+  index('workspace_personalization_profiles_updated_idx').on(table.updatedAt)
+]);
+
+export const workspaceSyncImports = sqliteTable('workspace_sync_imports', {
+  bundleId: text('bundle_id').primaryKey(),
+  fingerprint: text('fingerprint').notNull(),
+  importedAt: text('imported_at').notNull(),
+  importedCount: integer('imported_count').notNull().default(0)
+}, (table) => [
+  check('workspace_sync_import_fingerprint_check', sql`length(${table.fingerprint}) = 64`),
+  check('workspace_sync_import_count_check', sql`${table.importedCount} between 0 and 30`)
+]);
+
 export const searchActivity = sqliteTable('search_activity', {
   id: text('id').primaryKey(),
   searchQuery: text('search_query').notNull().default(''),
