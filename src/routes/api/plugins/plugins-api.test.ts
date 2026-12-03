@@ -75,6 +75,15 @@ describe('plugin management and capability storage APIs', () => {
     }))).status).toBe(400);
   });
 
+  it('advertises the separately granted planner and networking read capabilities', async () => {
+    const response = await listPlugins(event('GET', '/api/plugins', 1));
+    expect(response.status).toBe(200);
+    expect((await response.json()).capabilities).toEqual(expect.arrayContaining([
+      'planner.read',
+      'networking.read'
+    ]));
+  });
+
   it('installs curated starter plugins disabled with only their declared capabilities', async () => {
     const entryLevel = await createPlugin(event('POST', '/api/plugins', 1, {
       starterId: 'entry-level-role-finder'
