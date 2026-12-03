@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createOwner, ownerExists } from './auth.js';
@@ -361,6 +361,9 @@ describe('workspace data management', () => {
   it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {
     seedWorkspace();
     createWorkspacePersonalizationProfile({ name: 'Delete this personalization profile' });
+    const installedPluginPath = join(testDirectory!, 'plugins', '123e4567-e89b-12d3-a456-426614174010');
+    mkdirSync(installedPluginPath, { recursive: true });
+    writeFileSync(join(installedPluginPath, 'plugin.js'), 'Maxer.on("jobs.decorate", () => ({}));');
     await createVault('data deletion test master password');
     const account = getDatabase().sqlite.prepare('SELECT id FROM connected_accounts LIMIT 1').get() as { id: string };
     saveVaultCredential(account.id, 'Delete-this-vault-password');
@@ -422,6 +425,7 @@ describe('workspace data management', () => {
     expect(result.deletedCounts.source_access_defaults).toBe(4);
     expect(result.deletedCounts.progress_goal_completions).toBe(0);
     expect(result.deletedCounts.user_plugins).toBe(0);
+    expect(existsSync(join(testDirectory!, 'plugins'))).toBe(false);
     expect(result.deletedCounts.user_plugin_storage).toBe(0);
     expect(result.deletedCounts.search_presets).toBe(0);
     expect(result.deletedCounts.search_activity).toBe(0);
