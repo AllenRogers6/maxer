@@ -1352,7 +1352,7 @@ describe('Remotive public remote-jobs API', () => {
 
     const requestInput = request.mock.calls[0]?.[0];
     const requestUrl = requestInput instanceof Request ? requestInput.url : String(requestInput);
-    expect(new URL(requestUrl).toString()).toBe('https://remotive.com/api/remote-jobs?limit=200');
+    expect(new URL(requestUrl).toString()).toBe('https://remotive.com/api/remote-jobs?limit=40');
     expect((await fetchRemotive(config, options)).map((job) => job.sourceJobId)).toEqual(['41']);
     expect(request).toHaveBeenCalledTimes(1);
   });
