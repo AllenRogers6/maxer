@@ -79,7 +79,11 @@ export const workspaceProfilePreferencesSchema = z.object({
   recommendationMaxPerSource: z.number().int().min(1).max(10),
   recommendationExplorationStrategy: z.enum(['balanced', 'adjacent-careers', 'new-employers', 'skill-expansion']),
   recommendationSemanticEnabled: z.boolean(),
-  recommendationQualityTolerance: z.enum(['strict', 'balanced', 'inclusive'])
+  recommendationQualityTolerance: z.enum(['strict', 'balanced', 'inclusive']),
+  marketDataRefreshHours: z.union([z.literal(6), z.literal(12), z.literal(24), z.literal(168), z.literal(720)]),
+  marketDataProvider: z.enum(['bls', 'world-bank']),
+  marketDataScope: z.enum(['world', 'country']),
+  marketDataCountryCode: z.string().regex(/^[A-Z]{3}$/)
 }).strict();
 
 export type WorkspaceProfilePreferences = z.infer<typeof workspaceProfilePreferencesSchema>;
@@ -99,7 +103,8 @@ const PROFILE_PREFERENCE_KEYS = [
   'recommendationBehaviorDecayDays', 'recommendationFeedbackDecayDays',
   'recommendationMaxPerCompany', 'recommendationMaxPerSource',
   'recommendationExplorationStrategy', 'recommendationSemanticEnabled',
-  'recommendationQualityTolerance'
+  'recommendationQualityTolerance', 'marketDataRefreshHours', 'marketDataProvider',
+  'marketDataScope', 'marketDataCountryCode'
 ] as const satisfies readonly (keyof StoredPreferences)[];
 
 export interface WorkspacePersonalizationProfile {
