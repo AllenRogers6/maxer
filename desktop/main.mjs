@@ -606,6 +606,9 @@ if (databaseRequest && workspaceRequest) {
   throw new Error('Choose one database or workspace maintenance command at a time.');
 }
 const maintenanceRequest = databaseRequest ?? workspaceRequest;
+if (maintenanceRequest && cliMode) {
+  throw new Error('Database and workspace maintenance commands must run outside CLI mode.');
+}
 const gotLock = cliMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   if (maintenanceRequest) {
