@@ -1,5 +1,7 @@
 # Maxer UI system
 
+The committed direction is defined in [`DESIGN.md`](../DESIGN.md): a professional career workbench with the Jobs workspace as the primary entry surface. `src/routes/workspace-redesign.css` is the final application-wide presentation layer; keep its rules semantic and aligned to runtime theme tokens. CSS import order in `src/routes/+layout.svelte` is deliberate: route/auth styles, token foundation, compatibility layer, shell offsets, motion preferences, then workbench presentation.
+
 ## Application shell
 
 Authenticated pages use one desktop navigation rail and a compact mobile navigation bar. The desktop rail groups the primary work paths (Jobs, Career, Applications, Needs you, Documents, Sources) separately from management destinations. The command palette remains available from the shell on both layouts.
@@ -37,16 +39,16 @@ The default light palette is:
 
 | Token | Default | Intent |
 |---|---|---|
-| `--mx-accent` | `#0D9488` | Teal brand accent |
-| `--mx-background` | `#F6F7F8` | Application canvas |
+| `--mx-accent` | `#0A786B` | Teal brand accent |
+| `--mx-background` | `#F3F6F4` | Application canvas |
 | `--mx-surface` | `#FFFFFF` | Main working surface |
-| `--mx-surface-muted` | `#F0F2F4` | Quiet secondary surface |
-| `--mx-text` | `#1B252E` | Primary text |
-| `--mx-muted` | `#5D6974` | Secondary text |
-| `--mx-border` | `#DCE2E7` | Standard boundary |
+| `--mx-surface-muted` | `#EDF2EF` | Quiet secondary surface |
+| `--mx-text` | `#172B25` | Primary text |
+| `--mx-muted` | `#53675F` | Secondary text |
+| `--mx-border` | `#D8E2DC` | Standard boundary |
 | `--mx-focus` | Theme-derived | Keyboard focus |
 
-The base spacing scale is 4, 8, 12, 16, 20, 24, 32, and 40px (`--mx-space-1` through `--mx-space-10`). Standard radii are 4px (`--mx-radius-xs`), 8px (`--mx-radius-control`), 10px (`--mx-radius-card`), and 16px (`--mx-radius-dialog`). Standard motion durations are 140ms, 190ms, and 280ms. Prefer these tokens over new literal values.
+The base spacing scale is 4, 8, 12, 16, 20, 24, 32, and 40px (`--mx-space-1` through `--mx-space-10`). Standard radii are 4px (`--mx-radius-xs`), 8px (`--mx-radius-control`), 12px (`--mx-radius-card`), and 14px (`--mx-radius-dialog`). Standard motion durations are 140ms, 190ms, and 280ms. Prefer these tokens over new literal values.
 
 Typography uses the Inter/system sans-serif stack for interface text and a system monospace stack for code and identifiers. Follow the existing heading, body, and metadata scale before introducing a new size. The available accent presets are Teal, Ocean, Forest, Violet, Rose, Cobalt, Mint, Amber, Coral, Plum, Graphite, Ruby, and Custom.
 
