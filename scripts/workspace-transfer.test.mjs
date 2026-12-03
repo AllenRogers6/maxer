@@ -89,20 +89,22 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
     assert.notEqual(rejected.status, 0);
     assert.match(rejected.stderr, /passphrase|integrity|unable to authenticate/i);
 
-    const symlinkBundle = join(root, 'symlink-transfer');
-    const externalFiles = join(root, 'external-transfer-files');
-    const symlinkDestination = join(root, 'symlink-destination');
-    cpSync(bundle, symlinkBundle, { recursive: true });
-    renameSync(join(symlinkBundle, 'files'), externalFiles);
-    symlinkSync(externalFiles, join(symlinkBundle, 'files'), 'dir');
-    mkdirSync(symlinkDestination);
-    writeFileSync(join(symlinkDestination, 'database-key.enc'), 'destination OS key envelope');
-    const symlinkRejected = run(['import', symlinkBundle], symlinkDestination, {
-      MAXER_DATABASE_KEY: 'c'.repeat(64)
-    });
-    assert.notEqual(symlinkRejected.status, 0);
-    assert.match(symlinkRejected.stderr, /symbolic links|non-directories/i);
-    assert.equal(existsSync(join(symlinkDestination, 'maxer.sqlite')), false);
+    if (process.platform !== 'win32') {
+      const symlinkBundle = join(root, 'symlink-transfer');
+      const externalFiles = join(root, 'external-transfer-files');
+      const symlinkDestination = join(root, 'symlink-destination');
+      cpSync(bundle, symlinkBundle, { recursive: true });
+      renameSync(join(symlinkBundle, 'files'), externalFiles);
+      symlinkSync(externalFiles, join(symlinkBundle, 'files'), 'dir');
+      mkdirSync(symlinkDestination);
+      writeFileSync(join(symlinkDestination, 'database-key.enc'), 'destination OS key envelope');
+      const symlinkRejected = run(['import', symlinkBundle], symlinkDestination, {
+        MAXER_DATABASE_KEY: 'c'.repeat(64)
+      });
+      assert.notEqual(symlinkRejected.status, 0);
+      assert.match(symlinkRejected.stderr, /symbolic links|non-directories/i);
+      assert.equal(existsSync(join(symlinkDestination, 'maxer.sqlite')), false);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
