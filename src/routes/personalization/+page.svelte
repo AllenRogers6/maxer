@@ -133,7 +133,7 @@
       link.href = url;
       link.download = 'maxer-personalization-sync.maxer-sync';
       link.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       notice = 'Encrypted personalization sync file created. Store or transfer the file using your preferred file-sync service.';
       syncPassphrase = '';
     } catch (error) {
