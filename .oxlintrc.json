@@ -25,6 +25,7 @@
   },
   "ignorePatterns": [
     "**/node_modules/**",
+    "**/.agents/skills/impeccable/scripts/**",
     ".svelte-kit/**",
     "build/**",
     "dist/**",
