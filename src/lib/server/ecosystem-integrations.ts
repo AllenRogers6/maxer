@@ -25,7 +25,8 @@ export function getMailboxIntegrationStatus(): MailboxIntegrationStatus[] {
     const prefix = 'MAXER_EMAIL_' + protocol;
     const email = envValue(prefix + '_USER');
     const host = envValue(prefix + '_HOST');
-    const hasOAuth = Boolean(envValue(prefix + '_OAUTH_REFRESH_TOKEN') && envValue(prefix + '_OAUTH_CLIENT_ID'));
+    const hasOAuth = Boolean(envValue(prefix + '_ACCESS_TOKEN') ||
+      (envValue(prefix + '_OAUTH_REFRESH_TOKEN') && envValue(prefix + '_OAUTH_CLIENT_ID')));
     const hasPassword = Boolean(process.env[prefix + '_PASSWORD']?.length);
     const authMode = hasOAuth ? 'oauth2' : hasPassword ? 'password' : 'missing';
     const configured = Boolean(email && host && authMode !== 'missing');
