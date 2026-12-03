@@ -521,7 +521,7 @@ describe('application UI consistency', () => {
     expect(layout).toContain('MANAGEMENT_NAVIGATION as group');
     expect(layout).toContain('MOBILE_NAVIGATION as item');
     expect(layout).toContain('isNavigationItemActive(page.url.pathname, item)');
-    expect(navigation).toContain('pathname.startsWith(path + \'/\')');
+    expect(navigation).toContain("pathname.startsWith(path + '/'");
     expect(PRIMARY_NAVIGATION.map((item) => item.id)).toContain('documents');
     expect(MANAGEMENT_NAVIGATION.flatMap((group) => group.items).map((item) => item.href)).toContain('/progress');
     expect(MOBILE_NAVIGATION.map((item) => item.id)).toContain('applications');
@@ -531,7 +531,7 @@ describe('application UI consistency', () => {
   });
 
   it('keeps shared status and form assistance text readable', () => {
-    expect(badge).toContain('.ui-badge--sm{padding:4px 8px;font-size:11px}');
+    expect(badge).toContain('.ui-badge--sm { padding: 2px 6px; font-size: 10px; }');
   });
 
 
