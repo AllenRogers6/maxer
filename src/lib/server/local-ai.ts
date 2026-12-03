@@ -2878,16 +2878,16 @@ export function removeManagedLocalAiFiles(): void {
   }
   if (rootExists) {
     for (const directoryName of ['models', 'runtime']) {
-    const target = join(root, directoryName);
-    try {
-      const info = lstatSync(target);
-      if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('Refusing to remove an unexpected local AI storage path.');
-      rmSync(target, { recursive: true, force: true });
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
-      throw error;
+      const target = join(root, directoryName);
+      try {
+        const info = lstatSync(target);
+        if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('Refusing to remove an unexpected local AI storage path.');
+        rmSync(target, { recursive: true, force: true });
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
+        throw error;
+      }
     }
-  }
   }
   const managedRuntime = join(root, 'runtime');
   const runtimePath = settings.runtimePath ? resolvePath(settings.runtimePath) : '';
