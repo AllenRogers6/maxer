@@ -506,7 +506,6 @@ describe('workspace data management', () => {
       reusableAnswerCiphertext = encryptVaultArtifact('reusable-application-answer-v1:' + reusableQuestionKey, reusableAnswerBytes);
     } finally { reusableAnswerBytes.fill(0); }
     const now = new Date().toISOString();
-    const client = getDatabase().sqlite;
     client.prepare(
       'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
     ).run(reusableQuestionKey, reusableAnswerCiphertext, now, now, now);
