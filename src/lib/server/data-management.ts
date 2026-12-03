@@ -93,6 +93,7 @@ const DELETE_TABLES = [
   'search_presets',
   'workspace_personalization_profiles',
   'workspace_sync_imports',
+  'workspace_sync_profile_deletions',
   'search_activity',
   'application_submission_email_evidence',
   'application_submission_documents',
