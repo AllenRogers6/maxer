@@ -198,7 +198,7 @@ describe('workspace data management', () => {
     createWorkspacePersonalizationProfile({ name: 'Local support roles', description: 'Saved search strategy.' });
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 37 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 38 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
