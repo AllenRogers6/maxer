@@ -2866,6 +2866,16 @@ export function removeManagedLocalAiFiles(): void {
   stopLocalAiServer();
   const settings = getLocalAiSettings();
   const root = resolvePath(getDataDirectory(), 'local-ai');
+  try {
+    const rootInfo = lstatSync(root);
+    if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
+      throw new Error('Refusing to remove an unexpected local AI storage path.');
+    }
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+    installState = null;
+    return;
+  }
   for (const directoryName of ['models', 'runtime']) {
     const target = join(root, directoryName);
     try {
