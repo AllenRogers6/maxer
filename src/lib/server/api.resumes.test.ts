@@ -9,6 +9,7 @@ import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { GET as getManualProfile, PUT as updateManualProfile } from '../../routes/api/profile/+server.js';
 import { getConfirmedResumeProfile, listResumeDocuments, MAX_RESUME_BYTES, updateConfirmedResumeProfile } from './resumes.js';
+import type { ExtractedResumeProfile } from './resume-parsing.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
 let testDirectory: string | undefined;
@@ -173,7 +174,7 @@ describe('private resume document API', () => {
         phoneCountry: 'US',
         location: 'Bloomington, MN',
         summary: '',
-        skills: 'Scheduling\\nCustomer support',
+        skills: 'Scheduling\nCustomer support',
         experience: '',
         education: '',
         certifications: '',
@@ -341,9 +342,9 @@ describe('private resume document API', () => {
 
     const editedProfile = {
       ...profile,
-      skills: profile.skills.replace('Point of Sale', 'Retail POS') + '\\nCustomer relationship management'
+      skills: profile.skills.replace('Point of Sale', 'Retail POS') + '\nCustomer relationship management'
     };
-    updateConfirmedResumeProfile(editedProfile as never);
+    updateConfirmedResumeProfile(editedProfile as unknown as ExtractedResumeProfile);
     const updatedEvidence = getDatabase().sqlite.prepare(
       'SELECT value, source_resume_id AS sourceResumeId, origin, verification_status AS verificationStatus FROM resume_profile_entries WHERE section = ? ORDER BY sort_order'
     ).all('skills') as Array<{ value: string; sourceResumeId: string | null; origin: string; verificationStatus: string }>;
