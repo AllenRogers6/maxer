@@ -639,6 +639,13 @@ async function importWorkspace(bundlePath) {
         published.push(join(directory, root));
       }
     }
+    for (const name of WORKSPACE_FILES) {
+      const stagedFile = join(stage, name);
+      if (existsSync(stagedFile)) {
+        renameSync(stagedFile, join(directory, name));
+        published.push(join(directory, name));
+      }
+    }
     renameSync(stagedDatabase, join(directory, 'maxer.sqlite'));
     published.push(join(directory, 'maxer.sqlite'));
     writeEncryptionMode(directory);
