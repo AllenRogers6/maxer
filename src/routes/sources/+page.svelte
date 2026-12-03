@@ -1413,7 +1413,7 @@
           <div class="section-heading">
             <div>
               <h2>Remotive remote jobs</h2>
-              <p class="fine-print">Remotive publishes a public API for displaying remote listings. Maxer keeps the Remotive listing link and source attribution, caches the feed for six hours, and does not syndicate its postings to another job board.</p>
+              <p class="fine-print">Remotive publishes a public API for displaying remote listings. Results are delayed by approximately 24 hours. Maxer keeps each Remotive listing link and source attribution, caches the feed for six hours, excludes it from plugins and multi-node federation, and does not syndicate its postings to any third-party job board.</p>
             </div>
           </div>
           <form class="compact-form" onsubmit={addRemotiveSource}>
