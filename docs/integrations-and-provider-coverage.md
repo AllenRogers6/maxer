@@ -26,6 +26,19 @@ The Networking page stores professional contacts and interaction history in the 
 
 The Job Sources page exposes supported providers through a typed adapter registry. The Integrations page lists adapters, endpoint hosts, provider documentation, and whether each source is configured or enabled. Provider support does not imply that every employer board is public or that a source is enabled by default. Some tenant-specific connectors require documented permission review before activation.
 
+### Application platform capability levels
+
+Application destination recognition and automation maturity are separate. A known provider label does not mean that every employer board has a verified form workflow or permission to submit.
+
+| Level | Meaning |
+|---|---|
+| **Supported** | A provider-specific adapter exists for Greenhouse, Lever, Ashby, Workday, iCIMS, or SmartRecruiters. The exact employer host and requested operations still require their existing permission checks. |
+| **Limited** | A generic employer-hosted workflow can assist with supported same-host form interactions, but this adapter does not support automatic submission. |
+| **Manual** | Maxer recognizes the provider and can identify the destination, but no specialized assisted-application workflow is available. The user completes the employer form. |
+| **Unavailable** | No registered application adapter matches the destination. Use the employer website directly. |
+
+These labels describe adapter capability, not a guarantee that a particular job URL is usable. Destination validation, connected-account selection, employer authorization, required-field review, and the exact captured submission payload are separate gates. Even a **Supported** adapter cannot submit without the existing explicit user and employer approvals. Unknown or unsupported transports remain manual-only.
+
 ### Remotive public remote-jobs API
 
 Remotive is an optional, user-added source. Its public API is delayed by approximately 24 hours and recommends no more than four requests per day. Maxer caches responses for six hours, limits the response size, retains each original Remotive listing URL, and visibly identifies Remotive as the source.
