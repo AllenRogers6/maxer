@@ -139,9 +139,13 @@
       if (!response.ok) throw new Error(result.error ?? 'Contact could not be deleted.');
       contacts = contacts.filter((item) => item.id !== contact.id);
       interactions = [];
-      selectedId = contacts[0]?.id ?? '';
-      if (selectedId) await loadHistory(selectedId);
       startNew();
+      const nextContact = contacts[0];
+      if (nextContact) {
+        selectedId = nextContact.id;
+        startEdit(nextContact);
+        await loadHistory(nextContact.id);
+      }
       notice = 'Contact and interaction history deleted.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Contact could not be deleted.';
@@ -222,12 +226,12 @@
 
   <div class="networking-layout">
     <aside class="networking-list panel">
-      <div class="section-heading"><h2>Contacts</h2><button class="primary small" type="button" on:click={startNew}>Add contact</button></div>
+      <div class="section-heading"><h2>Contacts</h2><button class="primary small" type="button" onclick={startNew}>Add contact</button></div>
       <label class="field"><span>Search contacts</span><input bind:value={search} placeholder="Name, company, role…" /></label>
       {#if filteredContacts.length}
         <div class="contact-list">
           {#each filteredContacts as contact (contact.id)}
-            <button class:active={selectedId === contact.id} class="contact-list-item" type="button" on:click={() => selectContact(contact.id)}>
+            <button class:active={selectedId === contact.id} class="contact-list-item" type="button" onclick={() => selectContact(contact.id)}>
               <span class="contact-avatar" aria-hidden="true">{contact.fullName.slice(0, 1).toUpperCase()}</span>
               <span class="contact-list-copy"><strong>{contact.fullName}</strong><small>{[contact.role, contact.company].filter(Boolean).join(' · ') || 'Professional contact'}</small><small>{contact.nextFollowUpAt ? 'Follow up ' + dateLabel(contact.nextFollowUpAt) : contact.relationshipType.replace('_', ' ')}</small></span>
               <Badge>{contact.status}</Badge>
@@ -241,7 +245,7 @@
 
     <section class="networking-editor panel">
       <div class="section-heading"><div><h2>{editingId ? 'Edit contact' : 'New contact'}</h2><p>Contact details stay in this local Maxer workspace.</p></div></div>
-      <form on:submit={saveContact}>
+      <form onsubmit={saveContact}>
         <div class="form-grid">
           <label class="field"><span>Full name *</span><input bind:value={form.fullName} maxlength="120" required /></label>
           <label class="field"><span>Company</span><input bind:value={form.company} maxlength="160" /></label>
@@ -257,13 +261,13 @@
           <label class="field"><span>Next follow-up</span><input type="datetime-local" bind:value={form.nextFollowUpAt} /></label>
         </div>
         <label class="field"><span>Private notes</span><textarea bind:value={form.notes} rows="3" maxlength="4000" placeholder="Context, shared interests, topics to revisit…"></textarea></label>
-        <div class="form-actions"><button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save contact'}</button><button class="secondary" type="button" on:click={startNew}>Clear</button>{#if editingId}<button class="quiet-button danger" type="button" on:click={deleteContact}>Delete contact</button>{/if}</div>
+        <div class="form-actions"><button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save contact'}</button><button class="secondary" type="button" on:click={startNew}>Clear</button>{#if editingId}<button class="quiet-button danger" type="button" onclick={deleteContact}>Delete contact</button>{/if}</div>
       </form>
 
       {#if selectedContact}
         <div class="networking-divider"></div>
         <div class="section-heading"><div><h2>Conversation history</h2><p>{selectedContact.fullName} · {selectedContact.interactionCount} logged interactions</p></div></div>
-        <form class="interaction-form" on:submit={saveInteraction}>
+        <form class="interaction-form" onsubmit={saveInteraction}>
           <div class="form-grid">
             <label class="field"><span>Interaction type</span><select bind:value={interactionKind}><option value="email">Email</option><option value="call">Call</option><option value="meeting">Meeting</option><option value="message">Message</option><option value="event">Event</option><option value="note">Note</option></select></label>
             <label class="field"><span>When</span><input type="datetime-local" bind:value={occurredAt} required /></label>
