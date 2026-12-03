@@ -142,7 +142,7 @@ function localSourceAdvertisements(): ClusterSourceAdvertisement[] {
     FROM source_configurations source
     WHERE source.enabled = 1
       AND (
-        source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble')
+        source.kind IN ('greenhouse','lever','ashby','breezy','recruitee','teamtailor','workday','smartrecruiters','workable','personio','jobicy','remoteok','adzuna','usajobs','careeronestop','jooble','himalayas','remotive')
         OR EXISTS (
           SELECT 1 FROM source_access_policies policy
           WHERE policy.source_configuration_id = source.id
