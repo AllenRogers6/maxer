@@ -13,6 +13,7 @@ import {
   listWorkspaceProfileSyncDeletions,
   listWorkspaceProfileSyncItems,
   updateWorkspacePersonalizationProfile,
+  updateWorkspacePersonalizationProfileDetails,
   WorkspacePersonalizationError,
   type WorkspaceProfileSyncItem
 } from './workspace-personalization.js';
@@ -124,6 +125,29 @@ describe('workspace personalization profiles', () => {
       locationLabel: 'St. Paul, MN',
       targetTitles: ['Administrative Assistant']
     });
+  });
+
+  it('renames profile metadata without replacing its saved preference snapshot', () => {
+    updateSearchPreferences({
+      ...getSearchPreferences(),
+      locationLabel: 'Minneapolis, MN',
+      targetTitles: ['Customer Support Specialist']
+    });
+    const created = createWorkspacePersonalizationProfile({ name: 'Original name' });
+    const before = listWorkspaceProfileSyncItems().find((item) => item.id === created.id);
+    if (!before) throw new Error('Expected a saved profile.');
+    updateSearchPreferences({
+      ...getSearchPreferences(),
+      locationLabel: 'Remote, United States',
+      targetTitles: ['Software Developer']
+    });
+    const renamed = updateWorkspacePersonalizationProfileDetails(created.id, {
+      name: 'Renamed profile',
+      description: 'Metadata-only change.'
+    });
+    expect(renamed).toMatchObject({ id: created.id, name: 'Renamed profile', description: 'Metadata-only change.' });
+    expect(listWorkspaceProfileSyncItems().find((item) => item.id === created.id)?.preferences).toEqual(before.preferences);
+    expect(listWorkspaceProfileSyncItems().find((item) => item.id === created.id)?.updatedAt).toBe(renamed?.updatedAt);
   });
 
   it('rejects duplicate names, invalid input, and profiles beyond the workspace limit', () => {
