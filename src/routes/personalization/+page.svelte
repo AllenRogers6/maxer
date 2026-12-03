@@ -10,6 +10,7 @@
   let profiles: Profile[] = data.profiles;
   let profileName = '';
   let profileDescription = '';
+  let editingProfileId = '';
   let saving = false;
   let busyProfileId = '';
   let syncPassphrase = '';
@@ -24,23 +25,43 @@
     profiles = data.profiles;
   }
 
+  function editProfileDetails(profile: Profile) {
+    editingProfileId = profile.id;
+    profileName = profile.name;
+    profileDescription = profile.description;
+    notice = '';
+    errorMessage = '';
+  }
+
+  function cancelProfileDetails() {
+    editingProfileId = '';
+    profileName = '';
+    profileDescription = '';
+  }
+
   async function saveProfile(event: SubmitEvent) {
     event.preventDefault();
     if (saving) return;
     saving = true;
     notice = '';
     errorMessage = '';
+    const editing = Boolean(editingProfileId);
     try {
-      const response = await fetch('/api/workspace-profiles', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: profileName, description: profileDescription })
-      });
+      const response = await fetch(
+        editing ? '/api/workspace-profiles/' + encodeURIComponent(editingProfileId) : '/api/workspace-profiles',
+        {
+          method: editing ? 'PATCH' : 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: profileName, description: profileDescription })
+        }
+      );
       const result = await response.json() as { profile?: Profile; error?: string };
       if (!response.ok || !result.profile) throw new Error(result.error ?? 'The profile could not be saved.');
-      profileName = '';
-      profileDescription = '';
-      notice = 'Personalization profile saved from your current search and recommendation settings.';
+      const savedName = result.profile.name;
+      cancelProfileDetails();
+      notice = editing
+        ? 'Updated the name and description for "' + savedName + '". Saved preferences were not changed.'
+        : 'Personalization profile saved from your current search and recommendation settings.';
       await refreshProfiles();
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'The profile could not be saved.';
@@ -213,8 +234,8 @@
   <section class="panel profile-create" aria-labelledby="profile-create-title">
     <div class="section-heading">
       <div>
-        <h2 id="profile-create-title">Save current preferences as a profile</h2>
-        <p>A profile captures job filters, location and pay preferences, match scoring, and recommendation behavior. It does not change your account, security, or automation permissions.</p>
+        <h2 id="profile-create-title">{editingProfileId ? "Edit profile details" : "Save current preferences as a profile"}</h2>
+        <p>{editingProfileId ? "Change the profile label without replacing its saved search or recommendation settings." : "A profile captures job filters, location and pay preferences, match scoring, and recommendation behavior. It does not change your account, security, or automation permissions."}</p>
       </div>
       <span class="profile-count">{profiles.length} / 30</span>
     </div>
@@ -223,7 +244,7 @@
         <label class="field"><span>Profile name</span><input bind:value={profileName} maxlength="80" required placeholder="e.g. Local entry-level roles" /></label>
         <label class="field"><span>Description</span><input bind:value={profileDescription} maxlength="300" placeholder="What is this search strategy for?" /></label>
       </div>
-      <button class="primary" type="submit" disabled={saving || profiles.length >= 30}>{saving ? 'Saving…' : 'Save current profile'}</button>
+      <div class="profile-form-actions"><button class="primary" type="submit" disabled={saving || (!editingProfileId && profiles.length >= 30)}>{saving ? "Saving…" : editingProfileId ? "Save profile details" : "Save current profile"}</button>{#if editingProfileId}<button class="secondary" type="button" onclick={cancelProfileDetails} disabled={saving}>Cancel</button>{/if}</div>
     </form>
   </section>
 
@@ -241,6 +262,7 @@
             </div>
             <div class="profile-actions">
               <button class="primary" type="button" onclick={() => applyProfile(profile)} disabled={Boolean(busyProfileId)}>{busyProfileId === profile.id ? 'Working…' : 'Apply profile'}</button>
+              <button class="secondary" type="button" onclick={() => editProfileDetails(profile)} disabled={Boolean(busyProfileId)}>Edit details</button>
               <button class="secondary" type="button" onclick={() => updateProfile(profile)} disabled={Boolean(busyProfileId)}>Update from current</button>
               <button class="quiet-button danger" type="button" onclick={() => { pendingDelete = profile; deleteDialogOpen = true; }} disabled={Boolean(busyProfileId)}>Delete</button>
             </div>
@@ -286,6 +308,7 @@
   .section-heading p{margin:.35rem 0 0;color:var(--mx-muted);max-width:75ch}
   .profile-count,.profile-updated,.fine-print{color:var(--mx-muted);font-size:.82rem}
   .profile-create form{display:grid;gap:.8rem}
+  .profile-form-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
   .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
   .field{display:grid;gap:.35rem}
   .field>span{color:var(--mx-muted);font-size:.84rem}
