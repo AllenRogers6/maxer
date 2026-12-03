@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { getDataDirectory } from './db/index.js';
 
@@ -82,10 +82,22 @@ export function getLatestDatabaseBackupStatus(): DatabaseBackupStatus {
 
     if (value.includesKeySidecar) {
       const keyPath = backupPath + '.key.enc';
-      if (!existsSync(keyPath) || !lstatSync(keyPath).isFile() || lstatSync(keyPath).size === 0) {
+      let keyInfo;
+      try {
+        keyInfo = lstatSync(keyPath);
+      } catch {
         return {
           state: 'warning',
-          detail: 'The backup database is present, but its required OS-wrapped key sidecar is missing or empty.',
+          detail: 'The backup database is present, but its required OS-wrapped key sidecar is missing or unavailable.',
+          lastSuccessfulAt: value.lastSuccessfulAt,
+          fileName: value.fileName,
+          sizeBytes: value.sizeBytes
+        };
+      }
+      if (!keyInfo.isFile() || keyInfo.isSymbolicLink() || keyInfo.size === 0) {
+        return {
+          state: 'warning',
+          detail: 'The backup database is present, but its required OS-wrapped key sidecar is not a non-empty regular file.',
           lastSuccessfulAt: value.lastSuccessfulAt,
           fileName: value.fileName,
           sizeBytes: value.sizeBytes
