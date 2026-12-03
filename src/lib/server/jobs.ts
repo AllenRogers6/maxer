@@ -833,13 +833,13 @@ export function getNewStrongMatchesSinceLastVisit(limit = 8): {
         j.manual_url,
         (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id
           WHERE r.job_posting_id = j.id
-          ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+          ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT r.source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
         (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id
           WHERE r.job_posting_id = j.id
-          ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+          ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT r.apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
       ) AS applyUrl
     FROM job_postings j
@@ -1722,17 +1722,17 @@ export function listJobs(limit = 50, view: 'visible' | 'hidden' = 'visible', inc
       m.score, m.reasons_json AS reasonsJson, m.requirement_matches_json AS requirementMatchesJson, m.breakdown_json AS breakdownJson, 0 AS searchRelevance, d.state AS disposition, j.is_government AS isGovernment,
       COALESCE(
         j.manual_url,
-        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
       COALESCE((SELECT group_concat(DISTINCT source_name) FROM (
-        SELECT s.display_name AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
+        SELECT CASE WHEN s.kind = 'remotive' THEN 'Remotive' ELSE s.display_name END AS source_name FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id
         UNION
         SELECT f.display_name AS source_name FROM custom_feed_job_records r JOIN custom_feeds f ON f.id = r.feed_id WHERE r.job_posting_id = j.id
         UNION
@@ -1909,12 +1909,12 @@ export function searchJobs(filters: JobSearchFilters, rescoreMatches = true): Jo
       semantic_match.similarity AS semanticSimilarity, ${relevanceExpression} AS searchRelevance, d.state AS disposition,
       COALESCE(
         j.manual_url,
-        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM federated_job_records r WHERE r.job_posting_id = j.id ORDER BY r.last_synced_at DESC LIMIT 1)
       ) AS applyUrl,
@@ -2948,11 +2948,11 @@ function recommendationCandidatePool(preferences: SearchPreferences): JobListIte
       (SELECT group_concat(DISTINCT cs.source) FROM candidate_sources cs WHERE cs.id=j.id) AS candidateSources,
       COALESCE(
         j.manual_url,
-        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.source_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT source_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1)
       ) AS sourceUrl,
       COALESCE(
-        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
+        (SELECT r.apply_url FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC LIMIT 1),
         (SELECT apply_url FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC LIMIT 1),
         j.manual_url
       ) AS applyUrl,
@@ -3255,7 +3255,7 @@ export function listApplications(): ApplicationListItem[] {
     a.final_reviewed_at AS finalReviewedAt, a.browser_application_url AS browserApplicationUrl,
     j.title, j.employer_name AS employerName, j.location_text AS locationText,
     COALESCE(
-      (SELECT NULLIF(r.source_url, '') FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC, r.id DESC LIMIT 1),
+      (SELECT NULLIF(r.source_url, '') FROM job_source_records r JOIN source_configurations s ON s.id = r.source_configuration_id WHERE r.job_posting_id = j.id ORDER BY CASE WHEN s.kind IN ('remotive','himalayas','greenhouse','lever','ashby','workday','smartrecruiters','workable','bamboohr','recruitee','teamtailor','personio','icims','successfactors') THEN 0 ELSE 1 END, r.retrieved_at DESC, r.id DESC LIMIT 1),
       (SELECT NULLIF(r.source_url, '') FROM custom_feed_job_records r WHERE r.job_posting_id = j.id ORDER BY r.retrieved_at DESC, r.id DESC LIMIT 1),
       NULLIF(j.manual_url, '')
     ) AS postingUrl,
