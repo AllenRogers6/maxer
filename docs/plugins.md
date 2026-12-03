@@ -114,6 +114,8 @@ Maxer.on(eventName, handler)
 
 Maxer.data.jobs()
 Maxer.data.applications()
+Maxer.data.planner()
+Maxer.data.networking()
 
 Maxer.actions.saveJob(jobId)
 Maxer.actions.hideJob(jobId)
@@ -173,7 +175,7 @@ A plugin page is registered with `ui.pages`. It appears in Maxer's More menu onl
 | `jobs.decorate` | One job card; hook result can add badges/display-only score changes | `jobs.decorate` |
 | `page:change` | Current plugin page ID | `ui.pages` |
 
-Job fields include identifiers, title, employer, location, employment/work arrangement, posted date, score, pay range, and a truncated description. Some provider feeds have additional reuse restrictions; Remotive and Himalayas listings are omitted from plugin events and the `Maxer.data.jobs()` API. Application fields include IDs, title, employer, location, status, applied/follow-up dates, and last-update time. They exclude application notes, resumes, cover letters, profile/contact fields, screening answers, and credentials.
+Job fields include identifiers, title, employer, location, employment/work arrangement, posted date, score, pay range, and a truncated description. Some provider feeds have additional reuse restrictions; Remotive and Himalayas listings are omitted from plugin events and the `Maxer.data.jobs()` API. Application fields include IDs, title, employer, location, status, applied/follow-up dates, and last-update time. They exclude application notes, resumes, cover letters, profile/contact fields, screening answers, and credentials. The optional planner API returns only a bounded list of upcoming item IDs, types, titles, dates, and completion state; internal links, descriptions, and application IDs are not exposed. The optional networking API returns only names, organizations, roles, relationship types, status, and follow-up/contact dates. Email addresses, phone numbers, LinkedIn URLs, source labels, and private notes are not exposed. These two data domains require separate explicit capabilities.
 
 ## Permissions
 
@@ -186,6 +188,8 @@ Job fields include identifiers, title, employer, location, employment/work arran
 | `jobs.modify` | Save or hide jobs through Maxer's existing disposition API |
 | `jobs.decorate` | Receive the per-job decoration hook and add labels/display-only score changes |
 | `applications.read` | Read allowlisted application fields and receive application events |
+| `planner.read` | Read up to 100 upcoming planner summaries (title, type, dates, completion only) |
+| `networking.read` | Read up to 100 contact summaries (name, company, role, relationship, status, and follow-up dates); email, phone, LinkedIn URL, and private notes are excluded |
 | `storage` | Read/write plugin-namespaced JSON settings |
 
 A capability not selected in Plugin Manager is rejected by the host, even if the plugin calls the SDK method directly. The bridge also limits message size, RPC frequency, hook duration, registered pages and handlers, and returned records.
