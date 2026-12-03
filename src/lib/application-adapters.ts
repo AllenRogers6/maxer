@@ -1,4 +1,4 @@
-import { detectApplicationPlatform, normalizePublicHttpsUrl } from './application-platforms.js';
+import { APPLICATION_PLATFORM_CATALOG, detectApplicationPlatform, normalizePublicHttpsUrl } from './application-platforms.js';
 
 export const APPLICATION_ADAPTER_CAPABILITIES = ['open', 'autofill', 'attach_documents', 'screening', 'submit'] as const;
 export const DEFAULT_APPLICATION_ADAPTER_CAPABILITIES = ['open', 'autofill', 'screening'] as const;
@@ -56,12 +56,28 @@ export interface ApplicationPlatformSupport {
 }
 
 export function getApplicationPlatformSupport(platformId: string | null | undefined): ApplicationPlatformSupport {
-  if (!platformId || !(APPLICATION_ADAPTER_IDS as readonly string[]).includes(platformId)) {
+  if (!platformId) {
     return {
       level: 'unavailable',
       label: 'Unavailable',
       description: 'No registered application adapter matches this destination. Complete the application on the employer website.'
     };
+  }
+
+  if (!(APPLICATION_ADAPTER_IDS as readonly string[]).includes(platformId)) {
+    const recognizedPlatform = APPLICATION_PLATFORM_CATALOG.some((platform) => platform.id === platformId) ||
+      ['greenhouse-custom', 'lever-custom', 'my-greenhouse'].includes(platformId);
+    return recognizedPlatform
+      ? {
+          level: 'manual',
+          label: 'Manual',
+          description: 'This platform is recognized, but Maxer does not have a specialized assisted-application workflow for this destination. Complete the employer form manually.'
+        }
+      : {
+          level: 'unavailable',
+          label: 'Unavailable',
+          description: 'No registered application adapter matches this destination. Complete the application on the employer website.'
+        };
   }
 
   const maturity = getApplicationAdapterMaturity(platformId as ApplicationAdapterId);
