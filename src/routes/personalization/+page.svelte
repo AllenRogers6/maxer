@@ -279,7 +279,7 @@
     <div class="section-heading">
       <div>
         <h2 id="sync-title">Optional encrypted profile sync</h2>
-        <p>Create a passphrase-encrypted file that can be stored in a folder synced by Syncthing, Nextcloud, OneDrive, or another file service. Maxer does not upload it to a Maxer server.</p>
+        <p>Create a passphrase-encrypted file for a folder synced by Syncthing, Nextcloud, OneDrive, or another file service. Maxer does not run a hosted sync service. Export/import sends the passphrase to the Maxer server you are signed into for encryption and decryption; use a trusted local instance or a server you control.</p>
       </div>
     </div>
     <label class="field sync-passphrase"><span>Sync passphrase · use the same passphrase on each device</span><input type="password" bind:value={syncPassphrase} minlength="12" maxlength="1024" autocomplete="new-password" placeholder="At least 12 characters" /></label>
@@ -287,7 +287,7 @@
       <button class="secondary" type="button" onclick={exportSyncBundle} disabled={syncBusy || syncPassphrase.trim().length < 12}>{syncBusy ? 'Working…' : 'Export encrypted sync file'}</button>
       <label class="secondary file-picker">Import encrypted sync file<input type="file" accept=".maxer-sync,application/vnd.maxer.encrypted-sync+json,application/json" onchange={importSyncBundle} disabled={syncBusy || syncPassphrase.trim().length < 12} /></label>
     </div>
-    <p class="fine-print">This sync file includes saved personalization profiles only. It excludes job and application records, resumes, contacts, browser sessions, Vault data, API keys, passwords, and account credentials. The passphrase is not saved by Maxer. Keep it separately; a lost passphrase cannot be recovered.</p>
+    <p class="fine-print">This sync file includes saved personalization profiles only. It excludes job and application records, resumes, contacts, browser sessions, Vault data, API keys, passwords, and account credentials. The passphrase is used transiently by your current Maxer server and is not saved as a workspace setting. Use a long, unique passphrase and keep it separately; a lost passphrase cannot be recovered.</p>
   </section>
 
   <Dialog bind:open={deleteDialogOpen} title="Delete personalization profile?" description="This removes the saved profile only. Your currently active search preferences will remain unchanged.">
