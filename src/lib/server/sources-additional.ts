@@ -145,10 +145,10 @@ export async function fetchRemotive(
   diagnostics?: SourceFetchDiagnostics
 ): Promise<RemoteJob[]> {
   const url = new URL('https://remotive.com/api/remote-jobs');
-  url.searchParams.set('limit', '200');
+  url.searchParams.set('limit', '40');
   // Remotive recommends at most four requests per day. One stable URL and a six-hour cache enforce that cadence.
-  const response = await fetchJson(url, {}, { maxAgeMs: 6 * 60 * 60 * 1000, maxResponseBytes: 4 * 1024 * 1024 });
-  const payload = z.object({ jobs: z.array(z.unknown()).max(200) }).passthrough().safeParse(response);
+  const response = await fetchJson(url, {}, { maxAgeMs: 6 * 60 * 60 * 1000, maxResponseBytes: 1024 * 1024 });
+  const payload = z.object({ jobs: z.array(z.unknown()).max(40) }).passthrough().safeParse(response);
   if (!payload.success) throw new Error('Remotive response did not match the expected remote-jobs format.');
   if (diagnostics) diagnostics.recordsSeen += payload.data.jobs.length;
   return payload.data.jobs.flatMap((item) => {
@@ -157,7 +157,7 @@ export async function fetchRemotive(
     const title = stringValue(job?.title);
     const company = stringValue(job?.company_name);
     const sourceUrl = safeUrl(job?.url);
-    if ((typeof id !== 'string' && typeof id !== 'number') || !title || !company ||
+    if ((typeof id !== 'string' && typeof id !== 'number') || !/^[A-Za-z0-9_-]{1,128}$/.test(String(id)) || !title || !company ||
         !sourceUrl || new URL(sourceUrl).hostname.toLowerCase() !== 'remotive.com') {
       if (diagnostics) diagnostics.recordsRejected++;
       return [];
@@ -174,7 +174,9 @@ export async function fetchRemotive(
       employmentRelationship: relationship(jobType),
       workArrangement: 'remote',
       descriptionText: textValue(job?.description),
-      postedAt: postedAt && Number.isFinite(Date.parse(postedAt)) ? new Date(postedAt).toISOString() : null,
+      postedAt: postedAt && Number.isFinite(Date.parse(/(?:Z|[+-]\\d{2}:?\\d{2})$/i.test(postedAt) ? postedAt : postedAt + 'Z'))
+        ? new Date(/(?:Z|[+-]\\d{2}:?\\d{2})$/i.test(postedAt) ? postedAt : postedAt + 'Z').toISOString()
+        : null,
       sourceUrl,
       applyUrl: sourceUrl
     }];
