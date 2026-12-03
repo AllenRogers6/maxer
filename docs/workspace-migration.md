@@ -9,7 +9,7 @@ The SQLCipher database key is normally wrapped by the current device's OS key st
 A transfer folder includes:
 
 - A consistent, integrity-checked SQLCipher database snapshot. The snapshot is re-keyed during import.
-- Files beneath the workspace `resumes/` and `plugins/` directories, encrypted individually.
+- Files beneath the workspace `resumes/` and `plugins/` directories, plus the small `desktop-settings.json` preferences file, encrypted individually.
 - An encrypted manifest containing the database transfer key, relative file paths, sizes, and SHA-256 file digests.
 
 The whole transfer is protected with AES-256-GCM. A key is derived from the passphrase using scrypt (N=131072, r=8, p=1). The passphrase is prompted without terminal echo and is never saved by Maxer. A transfer folder contains ciphertext only; the index and file paths are encrypted as well.
@@ -54,9 +54,9 @@ Use an interactive terminal for the hidden passphrase prompt. For non-interactiv
 
 ## Transfer limits and exclusions
 
-Portable workspace transfer includes the SQLCipher database, resume files, and installed plugin packages. The database snapshot includes workspace records and encrypted Vault/browser-profile ciphertext; the transfer does not decrypt or export those secrets separately. The database is re-keyed to the destination key on import.
+Portable workspace transfer includes the SQLCipher database, resume files, installed plugin packages, and desktop update preference. The database snapshot includes workspace records and encrypted Vault/browser-profile ciphertext; the transfer does not decrypt or export those secrets separately. The database is re-keyed to the destination key on import.
 
-The transfer does not include local AI model directories, external application binaries, browser binaries, system keyrings, provider OAuth configuration stored outside the workspace database, environment files, or the source device's OS-wrapped database-key sidecar. Reconfigure external services and local runtime paths on the destination device. Custom data files outside `resumes/` and `plugins/` are not copied.
+The transfer does not include local AI model directories, external application binaries, browser binaries, system keyrings, provider OAuth configuration stored outside the workspace database, environment files, or the source device's OS-wrapped database-key sidecar. Reconfigure external services and local runtime paths on the destination device. Managed local-AI model/runtime files and custom data files outside `resumes/`, `plugins/`, and `desktop-settings.json` are not copied. Reinstall or reselect managed local-AI models and runtimes on the destination.
 
 The file transfer supports at most 5,000 files, 100 MB per file, and 1 GB total for resume/plugin files. The database snapshot is separate from that file limit. Symlinks (including symlinked bundle subdirectories), non-regular files, unsafe or platform-reserved paths, corrupt ciphertext, incorrect passphrases, invalid database schema, database integrity failures, and file hash mismatches are rejected. Import uses a private staging directory and does not publish the database until validation succeeds.
 
