@@ -600,7 +600,12 @@ function stopServerAndWorker() {
 const cliFlagIndex = process.argv.indexOf('--maxer-cli');
 const cliMode = cliFlagIndex >= 0;
 const cliArgs = cliMode ? process.argv.slice(cliFlagIndex + 1) : [];
-const maintenanceRequest = databaseMaintenanceRequest() ?? workspaceTransferRequest();
+const databaseRequest = databaseMaintenanceRequest();
+const workspaceRequest = workspaceTransferRequest();
+if (databaseRequest && workspaceRequest) {
+  throw new Error('Choose one database or workspace maintenance command at a time.');
+}
+const maintenanceRequest = databaseRequest ?? workspaceRequest;
 const gotLock = maintenanceRequest || cliMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
