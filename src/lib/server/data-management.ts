@@ -198,6 +198,8 @@ function readDeletionIntent(root: string, id: string): WorkspaceDirectoryName[] 
     directories?: unknown;
   };
   if (intent.version !== 1 || intent.id !== id || !Array.isArray(intent.directories) ||
+      intent.directories.length !== WORKSPACE_DIRECTORY_NAMES.length ||
+      !WORKSPACE_DIRECTORY_NAMES.every((name) => intent.directories?.includes(name)) ||
       intent.directories.some((name) => !WORKSPACE_DIRECTORY_NAMES.includes(name as WorkspaceDirectoryName)) ||
       new Set(intent.directories).size !== intent.directories.length) {
     throw new Error('A workspace deletion journal is invalid; its contents were preserved at ' + root + '.');
@@ -339,7 +341,7 @@ export function exportWorkspaceData(): MaxerDataExport {
     format: 'maxer-data-export',
     version: 38,
     generatedAt: new Date().toISOString(),
-    excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'calendar_feed_tokens', 'schema_migrations'],
+    excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'calendar_feed_tokens', 'schema_migrations', 'workspace_deletion_intents'],
     ...snapshot
   };
 }
