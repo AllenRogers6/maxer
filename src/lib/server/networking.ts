@@ -248,7 +248,7 @@ export function createNetworkingInteraction(ownerId: number, contactId: string, 
     if (!client.prepare('SELECT 1 FROM networking_contacts WHERE owner_id = ? AND id = ?').get(ownerId, contactId)) {
       throw new NetworkingError('Contact was not found.', 404);
     }
-    if (applicationId && !client.prepare('SELECT 1 FROM applications WHERE id = ? AND owner_id = ?').get(applicationId, ownerId)) {
+    if (applicationId && !client.prepare('SELECT 1 FROM applications WHERE id = ?').get(applicationId)) {
       throw new NetworkingError('The selected application was not found.', 404);
     }
     const count = (client.prepare('SELECT COUNT(*) AS count FROM networking_interactions WHERE owner_id = ? AND contact_id = ?').get(ownerId, contactId) as { count: number }).count;
