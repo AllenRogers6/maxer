@@ -617,8 +617,8 @@ async function importWorkspace(bundlePath) {
       }
     }
 
-    renameSync(stagedDatabase, join(directory, 'maxer.sqlite'));
-    published.push(join(directory, 'maxer.sqlite'));
+    // Publish filesystem assets first and the database last, so an interrupted
+    // transfer never exposes a database that references files not yet restored.
     for (const root of WORKSPACE_ROOTS) {
       const stagedRoot = join(stage, root);
       if (existsSync(stagedRoot)) {
@@ -626,6 +626,8 @@ async function importWorkspace(bundlePath) {
         published.push(join(directory, root));
       }
     }
+    renameSync(stagedDatabase, join(directory, 'maxer.sqlite'));
+    published.push(join(directory, 'maxer.sqlite'));
     writeEncryptionMode(directory);
     process.stdout.write(
       'Imported and verified the encrypted Maxer workspace: ' + join(directory, 'maxer.sqlite') + '\n' +
