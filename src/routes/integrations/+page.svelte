@@ -19,7 +19,7 @@
   let errorMessage = '';
   let syncSummary = '';
   let providerSearch = '';
-  $: mailboxCommand = 'npm run authorize:mailbox -- --protocol ' + protocol.toLowerCase() + ' --provider ' + provider + ' --email ' + (emailAddress.trim() || 'you@example.com');
+  $: mailboxCommand = 'npm run authorize:mailbox -- --protocol ' + protocol.toLowerCase() + ' --provider ' + provider + ' --email ' + JSON.stringify(emailAddress.trim() || 'you@example.com');
   $: filteredProviders = data.providers.filter((item) =>
     [item.label, item.kind, item.accessType, item.endpointHost].join(' ').toLowerCase().includes(providerSearch.trim().toLowerCase()));
 
@@ -125,7 +125,7 @@
         <li>Run the command above from the Maxer project directory and complete the provider consent screen.</li>
         <li>Restart the Maxer worker. It periodically checks the mailbox; no message is sent or deleted by the importer.</li>
       </ol>
-      <p class="fine-print">The mailbox importer only processes supported message types and sender rules. Read <a href="/docs/ingestion-operations.md">mailbox ingestion and sender allowlist guidance</a> before enabling it.</p>
+      <p class="fine-print">The mailbox importer only processes supported message types and sender rules. Review <code>docs/ingestion-operations.md</code> and configure the exact sender allowlist before enabling ingestion.</p>
       <div class="form-actions"><button class="primary" type="button" disabled={syncing || !mailboxes.some((item) => item.configured)} on:click={syncMailbox}>{syncing ? 'Syncing…' : 'Sync now'}</button>{#if syncSummary}<span class="fine-print">{syncSummary}</span>{/if}</div>
     </div>
   </section>
