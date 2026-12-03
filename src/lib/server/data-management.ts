@@ -16,6 +16,7 @@ const EXPORT_TABLES = [
   'career_learning_recommendation_preferences',
   'workspace_personalization_profiles',
   'workspace_sync_imports',
+  'workspace_sync_profile_deletions',
 
   'user_plugins',
   'user_plugin_storage',
