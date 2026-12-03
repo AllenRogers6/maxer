@@ -50,7 +50,11 @@ describe('workspace personalization profiles', () => {
       locationLabel: 'Minneapolis, MN',
       targetTitles: ['Support Specialist', 'Help Desk Technician'],
       preferredKeywords: ['customer service', 'troubleshooting'],
-      recommendationFocus: 'relevance'
+      recommendationFocus: 'relevance',
+      marketDataRefreshHours: 168,
+      marketDataProvider: 'world-bank',
+      marketDataScope: 'country',
+      marketDataCountryCode: 'CAN'
     });
 
     const created = createWorkspacePersonalizationProfile({
@@ -65,7 +69,11 @@ describe('workspace personalization profiles', () => {
         locationLabel: 'Minneapolis, MN',
         targetTitles: ['Support Specialist', 'Help Desk Technician'],
         preferredKeywords: ['customer service', 'troubleshooting'],
-        recommendationFocus: 'relevance'
+        recommendationFocus: 'relevance',
+        marketDataRefreshHours: 168,
+        marketDataProvider: 'world-bank',
+        marketDataScope: 'country',
+        marketDataCountryCode: 'CAN'
       }
     });
 
@@ -80,8 +88,15 @@ describe('workspace personalization profiles', () => {
       locationLabel: 'Minneapolis, MN',
       targetTitles: ['Support Specialist', 'Help Desk Technician'],
       preferredKeywords: ['customer service', 'troubleshooting'],
-      recommendationFocus: 'relevance'
+      recommendationFocus: 'relevance',
+      marketDataRefreshHours: 168,
+      marketDataProvider: 'world-bank',
+      marketDataScope: 'country',
+      marketDataCountryCode: 'CAN'
     });
+    expect(listWorkspaceProfileSyncItems()[0]?.preferences).not.toHaveProperty('browserHeadless');
+    expect(listWorkspaceProfileSyncItems()[0]?.preferences).not.toHaveProperty('autoTailorApplications');
+    expect(listWorkspaceProfileSyncItems()[0]?.preferences).not.toHaveProperty('sessionIdleTimeoutMinutes');
   });
 
   it('preserves empty and legacy search preference values in saved profiles', () => {
