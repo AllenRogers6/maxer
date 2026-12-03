@@ -453,3 +453,162 @@ main.content.standalone { padding-top: 32px; }
   #main-content .settings-page .settings-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #main-content .settings-page .settings-utility-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Supporting workspaces use the same information hierarchy as Jobs and Applications. */
+#main-content .diagnostic-summary,
+#main-content .source-summary,
+#main-content .decision-summary,
+#main-content .coming-up-metrics {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 0;
+  margin: 0 0 22px; border-block: 1px solid var(--mx-border);
+}
+#main-content .diagnostic-summary article,
+#main-content .source-metric,
+#main-content .decision-summary article,
+#main-content .coming-up-metrics .metric-card {
+  min-width: 0; gap: 3px; padding: 12px 15px; border: 0;
+  border-right: 1px solid var(--mx-border); border-radius: 0;
+  background: transparent; box-shadow: none;
+}
+#main-content .diagnostic-summary article:last-child,
+#main-content .source-metric:last-child,
+#main-content .decision-summary article:last-child,
+#main-content .coming-up-metrics .metric-card:last-child { border-right: 0; }
+#main-content .diagnostic-summary strong,
+#main-content .source-metric strong,
+#main-content .decision-summary strong,
+#main-content .coming-up-metrics strong {
+  font-size: 20px; font-weight: 700; letter-spacing: -.025em; font-variant-numeric: tabular-nums;
+}
+#main-content .diagnostic-toolbar,
+#main-content .application-filters,
+#main-content .decision-queue,
+#main-content .career-catalog-filters {
+  border: 1px solid var(--mx-border); border-radius: 10px;
+  background: var(--mx-surface); box-shadow: none;
+}
+#main-content .diagnostic-toolbar-heading,
+#main-content .application-filter-heading { align-items: center; gap: 14px; }
+#main-content .diagnostic-toolbar-status { gap: 8px; }
+#main-content .diagnostic-recovery { border: 1px solid var(--mx-warning); border-radius: 10px; box-shadow: none; }
+
+/* Source management remains a configuration surface; source records read as rows. */
+#main-content .source-section-nav {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0;
+  margin: 0 0 28px; border-block: 1px solid var(--mx-border);
+}
+#main-content .source-section-nav > a {
+  min-height: 72px; padding: 12px 14px; border: 0;
+  border-right: 1px solid var(--mx-border); border-radius: 0; background: transparent;
+}
+#main-content .source-section-nav > a:last-child { border-right: 0; }
+#main-content .source-section-nav > a:hover { background: var(--mx-surface-muted); transform: none; }
+#main-content .source-card-grid {
+  display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border);
+}
+#main-content .source-card-grid > .source-card {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(280px,.8fr); gap: 16px;
+  padding: 16px 12px; border: 0; border-bottom: 1px solid var(--mx-border);
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+#main-content .source-card-grid > .source-card:hover { background: var(--mx-surface-muted); transform: none; }
+#main-content .source-card-status { border-radius: 5px; box-shadow: none; }
+#main-content .source-ingestion-details { border-color: var(--mx-border); border-radius: 7px; }
+#main-content .source-ingestion-details > summary { min-height: 44px; }
+#main-content .source-directory-results {
+  grid-template-columns: minmax(0,1fr); gap: 0; border-top: 1px solid var(--mx-border);
+}
+#main-content .source-directory-results > .employer-board-directory-entry {
+  border: 0; border-bottom: 1px solid var(--mx-border);
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+#main-content .source-directory-results > .employer-board-directory-entry:hover { background: var(--mx-surface-muted); transform: none; }
+
+/* Career discovery and insights prioritize ranked records and data over tile decoration. */
+#main-content .career-match-list,
+#main-content .career-history-list {
+  display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border);
+}
+#main-content .career-match-card,
+#main-content .career-history-item {
+  border: 0; border-bottom: 1px solid var(--mx-border);
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+#main-content .career-match-card:hover,
+#main-content .career-history-item.active { background: var(--mx-surface-muted); transform: none; }
+#main-content .career-catalog-card,
+#main-content .career-description-card,
+#main-content .career-hub-panel,
+#main-content .career-shortlist-panel { border-radius: 11px; box-shadow: none; }
+#main-content .insights-section-nav {
+  position: sticky; top: 8px; z-index: 5; gap: 3px; padding: 5px;
+  border: 1px solid var(--mx-border); border-radius: 9px;
+  background: var(--mx-surface); box-shadow: none; backdrop-filter: none;
+}
+#main-content .insights-section-nav > a { min-height: 40px; padding: 8px 10px; border-radius: 6px; font-size: 11px; }
+#main-content .insights-section { margin-bottom: 34px; }
+#main-content .insight-metric-grid { gap: 0; border-block: 1px solid var(--mx-border); }
+#main-content .insight-overview-metrics > .ui-card {
+  padding: 12px 14px; border: 0; border-right: 1px solid var(--mx-border);
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+#main-content .insight-overview-metrics > .ui-card:last-child { border-right: 0; }
+#main-content .insights-card-grid > .ui-card,
+#main-content .insight-chart-grid > .ui-card { border-radius: 10px; box-shadow: none; }
+
+/* The inbox, decision queue, and planner use connected lists and clear risk states. */
+#main-content .decision-workspace { gap: 18px; }
+#main-content .decision-queue { padding: 16px; }
+#main-content .decision-job-list,
+#main-content .coming-up-list { gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .decision-job-card,
+#main-content .coming-up-item {
+  border: 0; border-bottom: 1px solid var(--mx-border);
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+#main-content .decision-job-card.active,
+#main-content .decision-job-card:hover,
+#main-content .coming-up-item:hover { background: var(--mx-surface-muted); }
+#main-content .inbox-metrics { gap: 0; border-block: 1px solid var(--mx-border); }
+#main-content .inbox-metric {
+  min-height: 76px; padding: 10px 13px; border: 0;
+  border-right: 1px solid var(--mx-border); border-radius: 0;
+  background: transparent; box-shadow: none;
+}
+#main-content .inbox-metric:last-child { border-right: 0; }
+#main-content .inbox-item-grid { grid-template-columns: minmax(0,1fr); gap: 0; }
+#main-content .inbox-item {
+  padding: 16px 12px; border: 0; border-bottom: 1px solid var(--mx-border);
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+#main-content .inbox-section--critical .inbox-item { background: color-mix(in srgb,var(--mx-danger-soft) 20%,var(--mx-surface)); }
+#main-content .coming-up-layout { gap: 20px; }
+#main-content .coming-up-section,
+#main-content .side-panel,
+#main-content .reminder-panel { border-radius: 10px; box-shadow: none; }
+
+@media (max-width: 900px) {
+  #main-content .source-card-grid > .source-card { grid-template-columns: minmax(0,1fr); }
+  #main-content .decision-workspace { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 760px) {
+  #main-content .diagnostic-summary,
+  #main-content .source-summary,
+  #main-content .decision-summary,
+  #main-content .coming-up-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #main-content .diagnostic-summary article:nth-child(2),
+  #main-content .source-metric:nth-child(2),
+  #main-content .decision-summary article:nth-child(2),
+  #main-content .coming-up-metrics .metric-card:nth-child(2) { border-right: 0; }
+  #main-content .diagnostic-summary article:nth-child(-n+2),
+  #main-content .source-metric:nth-child(-n+2),
+  #main-content .decision-summary article:nth-child(-n+2),
+  #main-content .coming-up-metrics .metric-card:nth-child(-n+2) { border-bottom: 1px solid var(--mx-border); }
+  #main-content .source-section-nav { grid-template-columns: minmax(0,1fr); }
+  #main-content .source-section-nav > a { border-right: 0; border-bottom: 1px solid var(--mx-border); }
+  #main-content .source-section-nav > a:last-child { border-bottom: 0; }
+  #main-content .inbox-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #main-content .inbox-metric:nth-child(2n) { border-right: 0; }
+  #main-content .insights-section-nav { position: static; overflow-x: auto; justify-content: flex-start; }
+}
