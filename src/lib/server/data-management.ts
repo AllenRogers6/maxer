@@ -295,6 +295,14 @@ export function recoverPendingWorkspaceDeletion(): void {
     }
 
     if (!pathExists(join(root, 'intent.json'))) {
+      if (pending.has(id)) {
+        // The transaction committed. The journal file may already have been
+        // removed by an interrupted recursive cleanup, so the DB marker wins.
+        rmSync(root, { recursive: true, force: true });
+        sqlite.prepare('DELETE FROM workspace_deletion_intents WHERE id = ?').run(id);
+        recovered.add(id);
+        continue;
+      }
       if (readdirSync(root).length !== 0) {
         throw new Error('A workspace deletion journal is incomplete; its contents were preserved at ' + root + '.');
       }
