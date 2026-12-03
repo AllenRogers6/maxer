@@ -23,6 +23,7 @@ const MAX_TOTAL_FILE_BYTES = 1024 * 1024 * 1024;
 const MAX_FILE_COUNT = 5000;
 const SQL_HEADER = Buffer.from('SQLite format 3\0', 'binary');
 const WORKSPACE_ROOTS = ['resumes', 'plugins'];
+const WORKSPACE_FILES = ['desktop-settings.json'];
 
 function writeSecureFile(path, content) {
   const descriptor = openSync(path, 'wx', 0o600);
@@ -191,7 +192,8 @@ function relativeWorkspacePath(fullPath, root) {
   const segments = rel.split('/');
   if (!rel || rel.length > 512 || rel.startsWith('/') || rel.includes('\\') ||
       segments.some((part) => !isSafeWorkspaceSegment(part)) ||
-      !WORKSPACE_ROOTS.includes(segments[0])) {
+      !(WORKSPACE_ROOTS.includes(segments[0]) ||
+        (WORKSPACE_FILES.includes(segments[0]) && segments.length === 1))) {
     throw new Error('A workspace file has an unsafe relative path.');
   }
   return rel;
@@ -200,6 +202,19 @@ function relativeWorkspacePath(fullPath, root) {
 function collectWorkspaceFiles(root) {
   const found = [];
   let totalBytes = 0;
+
+  function addFile(fullPath) {
+    const info = lstatSync(fullPath);
+    if (!info.isFile() || info.isSymbolicLink()) {
+      throw new Error('Workspace transfers accept only regular files: ' + fullPath);
+    }
+    const path = relativeWorkspacePath(fullPath, root);
+    if (info.size > MAX_FILE_BYTES) throw new Error('A workspace file exceeds the 100 MB transfer limit: ' + path);
+    totalBytes += info.size;
+    if (totalBytes > MAX_TOTAL_FILE_BYTES) throw new Error('Workspace files exceed the 1 GB transfer limit.');
+    if (found.length >= MAX_FILE_COUNT) throw new Error('A workspace can transfer at most 5,000 files.');
+    found.push({ path, fullPath, size: info.size });
+  }
 
   function walk(directory) {
     const entries = readdirSync(directory, { withFileTypes: true }).toSorted((a, b) => a.name.localeCompare(b.name));
@@ -210,18 +225,9 @@ function collectWorkspaceFiles(root) {
       const fullPath = join(directory, entry.name);
       const info = lstatSync(fullPath);
       if (info.isSymbolicLink()) throw new Error('Workspace transfers refuse symbolic links: ' + fullPath);
-      if (info.isDirectory()) {
-        walk(fullPath);
-      } else if (info.isFile()) {
-        const path = relativeWorkspacePath(fullPath, root);
-        if (info.size > MAX_FILE_BYTES) throw new Error('A workspace file exceeds the 100 MB transfer limit: ' + path);
-        totalBytes += info.size;
-        if (totalBytes > MAX_TOTAL_FILE_BYTES) throw new Error('Workspace files exceed the 1 GB transfer limit.');
-        if (found.length >= MAX_FILE_COUNT) throw new Error('A workspace can transfer at most 5,000 files.');
-        found.push({ path, fullPath, size: info.size });
-      } else {
-        throw new Error('Workspace transfers accept only regular files and directories: ' + fullPath);
-      }
+      if (info.isDirectory()) walk(fullPath);
+      else if (info.isFile()) addFile(fullPath);
+      else throw new Error('Workspace transfers accept only regular files and directories: ' + fullPath);
     }
   }
 
@@ -231,6 +237,11 @@ function collectWorkspaceFiles(root) {
     const info = lstatSync(directory);
     if (info.isSymbolicLink() || !info.isDirectory()) throw new Error('Workspace transfer directory must be a regular directory: ' + name);
     walk(directory);
+  }
+  for (const name of WORKSPACE_FILES) {
+    const file = join(root, name);
+    if (!existsSync(file)) continue;
+    addFile(file);
   }
   return found;
 }
@@ -258,7 +269,9 @@ function validateRelativeImportPath(value) {
     throw new Error('The workspace manifest contains an unsafe file path.');
   }
   const segments = value.split('/');
-  if (!WORKSPACE_ROOTS.includes(segments[0]) ||
+  const allowedRoot = WORKSPACE_ROOTS.includes(segments[0]);
+  const allowedFile = WORKSPACE_FILES.includes(segments[0]) && segments.length === 1;
+  if ((!allowedRoot && !allowedFile) ||
       segments.some((segment) => !isSafeWorkspaceSegment(segment))) {
     throw new Error('The workspace manifest contains an unsafe file path.');
   }
