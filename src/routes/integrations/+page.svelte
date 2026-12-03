@@ -141,7 +141,8 @@
       <div class="form-actions"><button class="secondary" type="button" disabled={savingFeed} on:click={createFeed}>Regenerate calendar URL</button><button class="quiet-button danger" type="button" disabled={savingFeed} on:click={revokeFeed}>Revoke calendar URL</button></div>
     {:else}
       <p class="fine-print">Maxer creates a random, revocable read-only subscription URL. The token is shown once and only its hash is stored locally. Cloud calendar services need a publicly reachable HTTPS Maxer address; for a local-only installation, use the Coming Up .ics export for a one-time import.</p>
-      <button class="primary" type="button" disabled={savingFeed} on:click={createFeed}>{savingFeed ? 'Creating…' : 'Create calendar subscription'}</button>\n      <p class="fine-print">Need a one-time import instead? <a href="/api/coming-up/calendar">Export the Coming Up .ics file</a>.</p>
+      <button class="primary" type="button" disabled={savingFeed} on:click={createFeed}>{savingFeed ? 'Creating…' : 'Create calendar subscription'}</button>
+      <p class="fine-print">Need a one-time import instead? <a href="/api/coming-up/calendar">Export the Coming Up .ics file</a>.</p>
     {/if}
     {#if feedUrl}
       <label class="field feed-url"><span>Private calendar URL — copy it now</span><input readonly value={feedUrl} /></label>
