@@ -1,7 +1,9 @@
-import { getDatabase, removeMigrationBackups } from './db/index.js';
+import { randomUUID } from 'node:crypto';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { getDataDirectory, getDatabase, removeMigrationBackups } from './db/index.js';
 import { lockVault } from './vault.js';
-import { exportResumeFiles, removeAllResumeFiles } from './resumes.js';
-import { removeAllInstalledPluginPackages } from './plugin-packages.js';
+import { exportResumeFiles } from './resumes.js';
 import { resetSourceAccessDefaults } from './source-access.js';
 import { recordLocalJobDeletionTombstones, recordLocalSourceDeletionTombstones } from './federated-job-tombstones.js';
 
@@ -38,9 +40,6 @@ const EXPORT_TABLES = [
   'browser_profiles',
   'application_adapters',
   'application_sessions',
-  'notifications',
-  'search_presets',
-  'search_activity',
   'application_submission_runs',
   'application_submission_documents',
   'application_submission_email_evidence',
@@ -166,40 +165,233 @@ export interface MaxerDataExport {
   resumeFiles: ReturnType<typeof exportResumeFiles>;
 }
 
+const WORKSPACE_DELETION_PREFIX = '.maxer-workspace-delete-';
+const WORKSPACE_DIRECTORY_NAMES = ['plugins', 'resumes'] as const;
+
+type WorkspaceDirectoryName = typeof WORKSPACE_DIRECTORY_NAMES[number];
+
+interface StagedWorkspaceDirectories {
+  id: string;
+  root: string;
+  dataDirectory: string;
+}
+
+function pathExists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+function readDeletionIntent(root: string, id: string): WorkspaceDirectoryName[] {
+  const intentPath = join(root, 'intent.json');
+  const info = lstatSync(intentPath);
+  if (!info.isFile() || info.isSymbolicLink()) {
+    throw new Error('A workspace deletion journal is invalid; its contents were preserved at ' + root + '.');
+  }
+  const intent = JSON.parse(readFileSync(intentPath, 'utf8')) as {
+    version?: unknown;
+    id?: unknown;
+    directories?: unknown;
+  };
+  if (intent.version !== 1 || intent.id !== id || !Array.isArray(intent.directories) ||
+      intent.directories.some((name) => !WORKSPACE_DIRECTORY_NAMES.includes(name as WorkspaceDirectoryName)) ||
+      new Set(intent.directories).size !== intent.directories.length) {
+    throw new Error('A workspace deletion journal is invalid; its contents were preserved at ' + root + '.');
+  }
+  return intent.directories as WorkspaceDirectoryName[];
+}
+
+function restoreStagedWorkspaceDirectories(staged: StagedWorkspaceDirectories): void {
+  const directoryNames = readDeletionIntent(staged.root, staged.id);
+  for (const name of [...directoryNames].reverse()) {
+    const stagedPath = join(staged.root, name);
+    if (!pathExists(stagedPath)) continue;
+    const stagedInfo = lstatSync(stagedPath);
+    if (!stagedInfo.isDirectory() || stagedInfo.isSymbolicLink()) {
+      throw new Error('Refusing to restore an unexpected staged workspace directory: ' + name + '.');
+    }
+    const originalPath = join(staged.dataDirectory, name);
+    if (pathExists(originalPath)) {
+      throw new Error('Refusing to overwrite existing workspace storage while recovering ' + name + '.');
+    }
+    renameSync(stagedPath, originalPath);
+  }
+  rmSync(staged.root, { recursive: true, force: true });
+}
+
+function stageWorkspaceDirectories(): StagedWorkspaceDirectories {
+  const id = randomUUID();
+  const dataDirectory = getDataDirectory();
+  const root = join(dataDirectory, WORKSPACE_DELETION_PREFIX + id);
+  mkdirSync(root, { mode: 0o700 });
+  const staged = { id, root, dataDirectory };
+
+  try {
+    writeFileSync(
+      join(root, 'intent.json'),
+      JSON.stringify({ version: 1, id, directories: WORKSPACE_DIRECTORY_NAMES }),
+      { flag: 'wx', mode: 0o600 }
+    );
+    for (const name of WORKSPACE_DIRECTORY_NAMES) {
+      const originalPath = join(dataDirectory, name);
+      if (!pathExists(originalPath)) continue;
+      const info = lstatSync(originalPath);
+      if (!info.isDirectory() || info.isSymbolicLink()) {
+        throw new Error('Refusing to stage an unexpected workspace storage path: ' + name + '.');
+      }
+      renameSync(originalPath, join(root, name));
+    }
+    return staged;
+  } catch (error) {
+    try {
+      restoreStagedWorkspaceDirectories(staged);
+    } catch (recoveryError) {
+      throw new AggregateError(
+        [error, recoveryError],
+        'Workspace storage could not be staged or restored. The staged files were preserved at ' + root + '.'
+      );
+    }
+    throw error;
+  }
+}
+
+/**
+ * Reconcile filesystem staging with the durable SQLite commit marker. Stages
+ * without a committed database intent are restored; committed stages are
+ * deleted. A stage missing after cleanup is safe to forget.
+ */
+export function recoverPendingWorkspaceDeletion(): void {
+  const { sqlite } = getDatabase();
+  const pending = new Set(
+    (sqlite.prepare('SELECT id FROM workspace_deletion_intents').all() as Array<{ id: string }>)
+      .map((row) => row.id)
+  );
+  const dataDirectory = getDataDirectory();
+  let entries;
+  try {
+    entries = readdirSync(dataDirectory, { withFileTypes: true });
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') return;
+    throw error;
+  }
+
+  const recovered = new Set<string>();
+  for (const entry of entries) {
+    if (!entry.name.startsWith(WORKSPACE_DELETION_PREFIX)) continue;
+    const id = entry.name.slice(WORKSPACE_DELETION_PREFIX.length);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) {
+      throw new Error('Refusing to inspect an invalid workspace deletion journal name.');
+    }
+    const root = join(dataDirectory, entry.name);
+    const rootInfo = lstatSync(root);
+    if (!entry.isDirectory() || !rootInfo.isDirectory() || rootInfo.isSymbolicLink()) {
+      throw new Error('Refusing to inspect an unexpected workspace deletion journal path.');
+    }
+
+    if (!pathExists(join(root, 'intent.json'))) {
+      if (readdirSync(root).length !== 0) {
+        throw new Error('A workspace deletion journal is incomplete; its contents were preserved at ' + root + '.');
+      }
+      rmSync(root, { recursive: true, force: true });
+      continue;
+    }
+    readDeletionIntent(root, id);
+    if (pending.has(id)) {
+      rmSync(root, { recursive: true, force: true });
+      sqlite.prepare('DELETE FROM workspace_deletion_intents WHERE id = ?').run(id);
+    } else {
+      restoreStagedWorkspaceDirectories({ id, root, dataDirectory });
+    }
+    recovered.add(id);
+  }
+
+  // A crash after staged files were removed but before the journal row was
+  // cleared leaves only this harmless database record.
+  for (const id of pending) {
+    if (!recovered.has(id)) {
+      sqlite.prepare('DELETE FROM workspace_deletion_intents WHERE id = ?').run(id);
+    }
+  }
+}
+
 export function exportWorkspaceData(): MaxerDataExport {
   const { sqlite } = getDatabase();
-  const data: Record<string, unknown[]> = {};
-  for (const table of EXPORT_TABLES) {
-    data[table] = table === 'resume_documents'
-      ? sqlite.prepare('SELECT id, original_filename, media_type, size_bytes, sha256, created_at FROM resume_documents ORDER BY rowid').all()
-      : sqlite.prepare('SELECT * FROM "' + table + '" ORDER BY rowid').all();
-  }
+  const snapshot = sqlite.transaction(() => {
+    const data: Record<string, unknown[]> = {};
+    for (const table of EXPORT_TABLES) {
+      data[table] = table === 'resume_documents'
+        ? sqlite.prepare('SELECT id, original_filename, media_type, size_bytes, sha256, created_at FROM resume_documents ORDER BY rowid').all()
+        : sqlite.prepare('SELECT * FROM "' + table + '" ORDER BY rowid').all();
+    }
+    return {
+      data,
+      // exportResumeFiles uses the same SQLite connection, so document rows
+      // and bytes are collected while this read snapshot remains active.
+      resumeFiles: exportResumeFiles()
+    };
+  })();
+
   return {
     format: 'maxer-data-export',
     version: 38,
     generatedAt: new Date().toISOString(),
     excludedTables: ['owners', 'sessions', 'login_attempts', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'calendar_feed_tokens', 'schema_migrations'],
-    data,
-    resumeFiles: exportResumeFiles()
+    ...snapshot
   };
 }
 
-export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<string, number>; storageCompacted: boolean }> {
+export async function deleteWorkspaceData(): Promise<{
+  deletedCounts: Record<string, number>;
+  storageCompacted: boolean;
+  cleanupPending: boolean;
+}> {
   await lockVault();
   const { sqlite } = getDatabase();
-  removeAllInstalledPluginPackages();
-  removeAllResumeFiles();
+  recoverPendingWorkspaceDeletion();
+  const staged = stageWorkspaceDirectories();
+
+  let deletedCounts: Record<string, number>;
   sqlite.pragma('secure_delete = ON');
-  const deletedCounts = sqlite.transaction(() => {
-    const counts: Record<string, number> = {};
-    recordLocalSourceDeletionTombstones();
-    recordLocalJobDeletionTombstones();
-    for (const table of DELETE_TABLES) {
-      counts[table] = sqlite.prepare('DELETE FROM "' + table + '"').run().changes;
+  try {
+    deletedCounts = sqlite.transaction(() => {
+      const counts: Record<string, number> = {};
+      recordLocalSourceDeletionTombstones();
+      recordLocalJobDeletionTombstones();
+      for (const table of DELETE_TABLES) {
+        counts[table] = sqlite.prepare('DELETE FROM "' + table + '"').run().changes;
+      }
+      resetSourceAccessDefaults();
+      sqlite.prepare(
+        'INSERT INTO workspace_deletion_intents (id, created_at) VALUES (?, ?)'
+      ).run(staged.id, new Date().toISOString());
+      return counts;
+    }).immediate();
+  } catch (error) {
+    try {
+      restoreStagedWorkspaceDirectories(staged);
+    } catch (recoveryError) {
+      throw new AggregateError(
+        [error, recoveryError],
+        'Workspace deletion failed. Original files remain staged at ' + staged.root + ' for startup recovery.'
+      );
     }
-    return counts;
-  }).immediate();
-  resetSourceAccessDefaults();
+    throw error;
+  } finally {
+    sqlite.pragma('secure_delete = OFF');
+  }
+
+  let cleanupPending = false;
+  try {
+    rmSync(staged.root, { recursive: true, force: true });
+    sqlite.prepare('DELETE FROM workspace_deletion_intents WHERE id = ?').run(staged.id);
+  } catch {
+    // The committed SQLite intent lets the next server start finish cleanup.
+    cleanupPending = true;
+  }
 
   let storageCompacted = false;
   try {
@@ -210,10 +402,8 @@ export async function deleteWorkspaceData(): Promise<{ deletedCounts: Record<str
     }
   } catch {
     storageCompacted = false;
-  } finally {
-    sqlite.pragma('secure_delete = OFF');
   }
   removeMigrationBackups();
 
-  return { deletedCounts, storageCompacted };
+  return { deletedCounts, storageCompacted, cleanupPending };
 }
