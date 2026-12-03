@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { z } from 'zod';
 import {
-  deleteNetworkingContact, getNetworkingContact, NetworkingError,
+  deleteNetworkingContact, NetworkingError,
   updateNetworkingContact
 } from '#lib/server/networking.js';
 import type { RequestHandler } from './$types.js';
