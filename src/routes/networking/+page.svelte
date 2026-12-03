@@ -24,7 +24,11 @@
   let form = emptyContact();
   let interactionKind = 'email';
   let interactionSummary = '';
-  let occurredAt = new Date().toISOString().slice(0, 16);
+  function currentLocalInput(): string {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+  let occurredAt = currentLocalInput();
   let nextFollowUpAt = '';
   let interactionApplicationId = '';
   $: filteredContacts = contacts.filter((item) =>
@@ -220,7 +224,7 @@
   <section class="networking-summary" aria-label="Networking summary">
     <div><strong>{contacts.length}</strong><span>Contacts</span></div>
     <div><strong>{contacts.filter((item) => item.status === 'connected').length}</strong><span>Connected</span></div>
-    <div><strong>{contacts.filter((item) => item.nextFollowUpAt && Date.parse(item.nextFollowUpAt) <= Date.now()).length}</strong><span>Follow-ups due</span></div>
+    <div><strong>{contacts.filter((item) => item.status !== 'inactive' && item.nextFollowUpAt && Date.parse(item.nextFollowUpAt) <= Date.now()).length}</strong><span>Follow-ups due</span></div>
     <div><strong>{contacts.reduce((total, item) => total + item.interactionCount, 0)}</strong><span>Interactions logged</span></div>
   </section>
 
