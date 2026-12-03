@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { getDatabase } from '#lib/server/db/index.js';
 import { getSearchPreferences, updateSearchPreferences } from '#lib/server/jobs.js';
 import { GET as listProfiles, POST as createProfile } from './+server.js';
-import { DELETE as deleteProfile, PUT as updateProfile } from './[id]/+server.js';
+import { DELETE as deleteProfile, PATCH as editProfileDetails, PUT as updateProfile } from './[id]/+server.js';
 import { POST as applyProfile } from './[id]/apply/+server.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
@@ -49,6 +49,7 @@ describe('workspace personalization profile API', () => {
     expect((await listProfiles(event('GET', null))).status).toBe(401);
     expect((await createProfile(event('POST', null, { name: 'Local roles' }))).status).toBe(401);
     expect((await updateProfile(event('PUT', null, { name: 'Local roles' }))).status).toBe(401);
+    expect((await editProfileDetails(event('PATCH', null, { name: 'Local roles' }))).status).toBe(401);
     expect((await deleteProfile(event('DELETE', null))).status).toBe(401);
     expect((await applyProfile(event('POST', null))).status).toBe(401);
   });
@@ -68,6 +69,13 @@ describe('workspace personalization profile API', () => {
     expect(created.name).toBe('Local support');
 
     expect((await listProfiles(event('GET', 1))).status).toBe(200);
+    const metadataResponse = await editProfileDetails(event('PATCH', 1, {
+      name: 'Local customer support',
+      description: 'Updated label only.'
+    }, created.id));
+    expect(metadataResponse.status).toBe(200);
+    expect((await metadataResponse.json()).profile).toMatchObject({ id: created.id, name: 'Local customer support' });
+
     const updatedResponse = await updateProfile(event('PUT', 1, {
       name: 'Local customer support',
       description: 'Updated strategy.'
