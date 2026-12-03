@@ -28,8 +28,7 @@ afterEach(() => {
   const client = getDatabase().sqlite;
   client.prepare('DELETE FROM workspace_personalization_profiles').run();
   client.prepare('DELETE FROM workspace_sync_imports').run();
-  const current = getSearchPreferences();
-  updateSearchPreferences({ ...current, locationLabel: 'Minneapolis–Saint Paul, MN', targetTitles: [], preferredKeywords: [] });
+  client.prepare('DELETE FROM preferences').run();
 });
 
 afterAll(() => {
