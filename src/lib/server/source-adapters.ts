@@ -81,6 +81,17 @@ export const SOURCE_ADAPTERS: Readonly<Record<SourceKind, SourceAdapter>> = {
     maxPages: 6,
     fetch: async (config, options, diagnostics) => (await import('./sources-additional.js')).fetchHimalayas(config, options, diagnostics)
   },
+  remotive: {
+    kind: 'remotive',
+    label: 'Remotive Remote Jobs API',
+    accessType: 'public_feed',
+    endpointHost: 'remotive.com',
+    documentationUrl: 'https://remotive.com/remote-jobs/api',
+    capabilities: JOB_READ_CAPABILITIES,
+    defaultRequestsPerMinute: 1,
+    maxPages: 1,
+    fetch: async (config, options, diagnostics) => (await import('./sources-additional.js')).fetchRemotive(config, options, diagnostics)
+  },
   remoteok: {
     kind: 'remoteok',
     label: 'Remote OK public jobs feed',
