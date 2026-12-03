@@ -108,6 +108,26 @@ try {
   assert.equal(existsSync(unencryptedBackupPath), false);
 
   run(['scripts/backup.mjs', backupPath], sourceDirectory);
+  const backupStatusPath = join(sourceDirectory, 'last-successful-backup.json');
+  assert.equal(existsSync(backupStatusPath), true, 'A successful backup must record its local status.');
+  const backupStatus = JSON.parse(readFileSync(backupStatusPath, 'utf8')) as {
+    version: number;
+    lastSuccessfulAt: string;
+    backupPath: string;
+    fileName: string;
+    sizeBytes: number;
+    includesKeySidecar: boolean;
+  };
+  assert.equal(backupStatus.version, 1);
+  assert.equal(Number.isNaN(Date.parse(backupStatus.lastSuccessfulAt)), false);
+  assert.equal(backupStatus.backupPath, backupPath);
+  assert.equal(backupStatus.fileName, backupPath.split(/[\\/]/).at(-1));
+  assert.equal(backupStatus.sizeBytes, statSync(backupPath).size);
+  assert.equal(typeof backupStatus.includesKeySidecar, 'boolean');
+  if (backupStatus.includesKeySidecar) {
+    assert.equal(existsSync(backupPath + '.key.enc'), true, 'Encrypted database backups must retain their wrapped-key sidecar.');
+  }
+  assert.equal(statSync(backupStatusPath).mode & 0o077, 0, 'Backup status metadata must not be group/world accessible.');
   assert.equal(statSync(backupPath).mode & 0o777, 0o600);
   assert.equal(hasPlaintextSqliteHeader(backupPath), false, 'The database backup must be SQLCipher-encrypted.');
   const encryptedBackup = readFileSync(backupPath);
