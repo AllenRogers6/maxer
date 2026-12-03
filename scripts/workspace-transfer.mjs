@@ -284,7 +284,7 @@ function parsePublicManifest(value) {
       !item.kdf || item.kdf.algorithm !== KDF.algorithm || item.kdf.N !== KDF.N ||
       item.kdf.r !== KDF.r || item.kdf.p !== KDF.p ||
       typeof item.kdf.salt !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(item.kdf.salt) ||
-      !item.database || item.database.file !== 'database.bin' ||
+      !item.database || item.database.file !== 'database.bin' || !Number.isSafeInteger(item.database.size) || item.database.size < 1 ||
       !/^[A-Za-z0-9_-]{16}$/.test(item.database.nonce ?? '') ||
       !/^[A-Za-z0-9_-]{22}$/.test(item.database.tag ?? '') ||
       !item.index || item.index.file !== 'index.bin' ||
@@ -369,6 +369,8 @@ async function exportWorkspace(target) {
     if (sourceKey) configureDatabase(source, sourceKey);
     source.pragma('busy_timeout = 10000');
     source.pragma('foreign_keys = ON');
+    const checkpoint = source.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number }>;
+    if (checkpoint.some((result) => result.busy !== 0)) throw new Error('The source workspace database is busy. Close other Maxer processes and retry.');
     const integrity = source.pragma('integrity_check', { simple: true });
     if (integrity !== 'ok') throw new Error('The source workspace database failed its integrity check.');
     const escaped = snapshotPath.replaceAll("'", "''");
@@ -391,6 +393,7 @@ async function exportWorkspace(target) {
 
     mkdirSync(bundleStage, { mode: 0o700 });
     mkdirSync(join(bundleStage, 'files'), { mode: 0o700 });
+    const snapshotSize = statSync(snapshotPath).size;
     const databaseMetadata = await encryptFile(
       snapshotPath, join(bundleStage, 'database.bin'), transferKey, AAD_PREFIX + 'database'
     );
@@ -439,7 +442,7 @@ async function exportWorkspace(target) {
         p: KDF.p,
         salt: salt.toString('base64url')
       },
-      database: { file: 'database.bin', ...databaseMetadata },
+      database: { file: 'database.bin', size: snapshotSize, ...databaseMetadata },
       index: { file: 'index.bin', nonce: encryptedIndex.nonce, tag: encryptedIndex.tag },
       fileCount: indexItems.length
     });
@@ -493,6 +496,7 @@ async function importWorkspace(bundlePath) {
   try {
     mkdirSync(stage, { mode: 0o700 });
     const indexPath = safeBundleFile(bundleDirectory, 'index.bin');
+    if (statSync(indexPath).size > 8 * 1024 * 1024) throw new Error('The encrypted workspace index exceeds the 8 MB limit.');
     const encryptedIndex = readFileSync(indexPath);
     const indexPlaintext = decryptBuffer(
       encryptedIndex, transferKey, AAD_PREFIX + 'index', publicManifest.index.nonce, publicManifest.index.tag
@@ -505,6 +509,7 @@ async function importWorkspace(bundlePath) {
     const snapshotKey = Buffer.from(index.databaseKey, 'hex');
 
     const encryptedDatabase = safeBundleFile(bundleDirectory, 'database.bin');
+    if (statSync(encryptedDatabase).size !== publicManifest.database.size) throw new Error('The encrypted database snapshot size does not match the manifest.');
     const stagedDatabase = join(stage, 'maxer.sqlite');
     await decryptFile(
       encryptedDatabase, stagedDatabase, transferKey,
@@ -521,6 +526,9 @@ async function importWorkspace(bundlePath) {
       if (integrity.length !== 1 || Object.values(integrity[0] ?? {})[0] !== 'ok') {
         throw new Error('The transferred workspace database failed its integrity check.');
       }
+      // A transferred session token belongs to the source device. Require a fresh sign-in on the destination.
+      restored.prepare('DELETE FROM sessions').run();
+      restored.prepare('DELETE FROM login_attempts').run();
       restored.rekey(targetKey);
       restored.prepare('SELECT name FROM sqlite_master LIMIT 1').get();
       if (restored.pragma('integrity_check', { simple: true }) !== 'ok') {
@@ -537,6 +545,7 @@ async function importWorkspace(bundlePath) {
       const source = safeBundleFile(bundleDirectory, entry.file);
       const destination = join(stage, ...segments);
       mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
+      if (statSync(source).size !== entry.size) throw new Error('A transferred workspace file has an unexpected encrypted size: ' + entry.path);
       await decryptFile(
         source, destination, transferKey, AAD_PREFIX + 'file:' + entry.path, entry.nonce, entry.tag
       );
