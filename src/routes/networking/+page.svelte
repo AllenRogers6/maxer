@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
+  import Dialog from '#lib/components/ui/Dialog.svelte';
 
   export let data: PageData;
   type Contact = PageData['contacts'][number];
@@ -19,6 +20,9 @@
   let saving = false;
   let loadingHistory = false;
   let savingInteraction = false;
+  let pendingDelete: Contact | null = null;
+  let deleteDialogOpen = false;
+  let deletingContact = false;
   let notice = '';
   let errorMessage = '';
   let form = emptyContact();
@@ -133,9 +137,17 @@
     await loadHistory(id);
   }
 
+  function requestDeleteContact() {
+    if (!selectedContact) return;
+    pendingDelete = selectedContact;
+    deleteDialogOpen = true;
+  }
+
   async function deleteContact() {
-    const contact = selectedContact;
-    if (!contact || !window.confirm('Delete ' + contact.fullName + ' and its interaction history?')) return;
+    const contact = pendingDelete;
+    if (!contact || deletingContact) return;
+    deletingContact = true;
+    deleteDialogOpen = false;
     errorMessage = ''; notice = '';
     try {
       const response = await fetch('/api/networking/' + contact.id, { method: 'DELETE' });
@@ -153,6 +165,9 @@
       notice = 'Contact and interaction history deleted.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Contact could not be deleted.';
+    } finally {
+      deletingContact = false;
+      pendingDelete = null;
     }
   }
 
@@ -265,7 +280,7 @@
           <label class="field"><span>Next follow-up</span><input type="datetime-local" bind:value={form.nextFollowUpAt} /></label>
         </div>
         <label class="field"><span>Private notes</span><textarea bind:value={form.notes} rows="3" maxlength="4000" placeholder="Context, shared interests, topics to revisit…"></textarea></label>
-        <div class="form-actions"><button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save contact'}</button><button class="secondary" type="button" onclick={startNew}>Clear</button>{#if editingId}<button class="quiet-button danger" type="button" onclick={deleteContact}>Delete contact</button>{/if}</div>
+        <div class="form-actions"><button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Save contact'}</button><button class="secondary" type="button" onclick={startNew}>Clear</button>{#if editingId}<button class="quiet-button danger" type="button" onclick={requestDeleteContact}>Delete contact</button>{/if}</div>
       </form>
 
       {#if selectedContact}
@@ -297,8 +312,17 @@
       {/if}
     </section>
   </div>
+  <Dialog bind:open={deleteDialogOpen} title="Delete contact?" description="This permanently deletes the contact and their complete interaction history from your local workspace.">
+    {#if pendingDelete}
+      <p>Delete <strong>{pendingDelete.fullName}</strong> and all logged interactions?</p>
+      <div class="form-actions">
+        <button class="danger-button" type="button" onclick={deleteContact} disabled={deletingContact}>{deletingContact ? 'Deleting…' : 'Delete contact'}</button>
+        <button class="secondary" type="button" onclick={() => { deleteDialogOpen = false; pendingDelete = null; }} disabled={deletingContact}>Cancel</button>
+      </div>
+    {/if}
+  </Dialog>
 </main>
 
 <style>
-  .networking-page{display:grid;gap:1.25rem}.networking-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}.networking-summary>div,.panel{border:1px solid var(--mx-border, var(--border));border-radius:var(--mx-radius-lg,1rem);background:var(--mx-surface, var(--surface));padding:1rem}.networking-summary>div{display:grid;gap:.2rem}.networking-summary strong{font-size:1.45rem;font-variant-numeric:tabular-nums}.networking-summary span,.section-heading p,.contact-list-item small,.field>span,.empty-state,.timeline-meta time,.interaction-timeline small{color:var(--mx-muted, var(--muted));font-size:.84rem}.networking-layout{display:grid;grid-template-columns:minmax(260px,.78fr) minmax(0,1.7fr);gap:1rem;align-items:start}.section-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem}.section-heading h2{font-size:1.05rem;margin:0}.section-heading p{margin:.2rem 0 0}.field{display:grid;gap:.35rem;margin-bottom:.85rem}.field input,.field select,.field textarea{width:100%;min-width:0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 .8rem}.contact-list{display:grid;gap:.35rem;margin-top:.8rem}.contact-list-item{display:flex;align-items:center;gap:.65rem;text-align:left;width:100%;padding:.7rem;border:1px solid transparent;border-radius:.75rem;background:transparent;color:inherit}.contact-list-item.active{border-color:var(--mx-accent, var(--accent));background:var(--mx-surface-raised, var(--surface-raised))}.contact-avatar{display:grid;place-items:center;flex:0 0 2.2rem;height:2.2rem;border-radius:50%;background:var(--mx-surface-raised, var(--surface-raised));font-weight:700}.contact-list-copy{display:grid;gap:.12rem;min-width:0;flex:1}.contact-list-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.form-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.danger{color:var(--mx-danger, #b42318)}.networking-divider{height:1px;background:var(--mx-border, var(--border));margin:1.3rem 0}.interaction-form{padding:1rem;border:1px solid var(--mx-border, var(--border));border-radius:.8rem}.interaction-timeline{display:grid;gap:0;list-style:none;padding:0;margin:1.2rem 0 0}.interaction-timeline li{display:grid;grid-template-columns:1rem minmax(0,1fr);gap:.7rem;padding:0 0 1.1rem}.timeline-marker{width:.6rem;height:.6rem;border-radius:50%;margin-top:.3rem;background:var(--mx-accent, var(--accent))}.timeline-meta{display:flex;justify-content:space-between;gap:1rem;text-transform:capitalize}.interaction-timeline p{margin:.4rem 0;white-space:pre-wrap;overflow-wrap:anywhere}.empty-state{padding:1rem 0}.notice,.error-message{padding:.7rem 1rem;border-radius:.6rem;background:var(--mx-surface-raised, var(--surface-raised))}.error-message{color:var(--mx-danger,#b42318)}@media(max-width:850px){.networking-layout{grid-template-columns:1fr}.networking-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.form-grid{grid-template-columns:1fr}.networking-summary{gap:.5rem}}
+  .networking-page{display:grid;gap:1.25rem}.networking-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem}.networking-summary>div,.panel{border:1px solid var(--mx-border);border-radius:var(--mx-radius-lg,1rem);background:var(--mx-surface);padding:1rem}.networking-summary>div{display:grid;gap:.2rem}.networking-summary strong{font-size:1.45rem;font-variant-numeric:tabular-nums}.networking-summary span,.section-heading p,.contact-list-item small,.field>span,.empty-state,.timeline-meta time,.interaction-timeline small{color:var(--mx-muted);font-size:.84rem}.networking-layout{display:grid;grid-template-columns:minmax(260px,.78fr) minmax(0,1.7fr);gap:1rem;align-items:start}.section-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem}.section-heading h2{font-size:1.05rem;margin:0}.section-heading p{margin:.2rem 0 0}.field{display:grid;gap:.35rem;margin-bottom:.85rem}.field input,.field select,.field textarea{width:100%;min-width:0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 .8rem}.contact-list{display:grid;gap:.35rem;margin-top:.8rem}.contact-list-item{display:flex;align-items:center;gap:.65rem;text-align:left;width:100%;padding:.7rem;border:1px solid transparent;border-radius:.75rem;background:transparent;color:inherit}.contact-list-item.active{border-color:var(--mx-accent);background:var(--mx-surface-raised)}.contact-avatar{display:grid;place-items:center;flex:0 0 2.2rem;height:2.2rem;border-radius:50%;background:var(--mx-surface-raised);font-weight:700}.contact-list-copy{display:grid;gap:.12rem;min-width:0;flex:1}.contact-list-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.form-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}.danger{color:var(--mx-danger, #b42318)}.networking-divider{height:1px;background:var(--mx-border);margin:1.3rem 0}.interaction-form{padding:1rem;border:1px solid var(--mx-border);border-radius:.8rem}.interaction-timeline{display:grid;gap:0;list-style:none;padding:0;margin:1.2rem 0 0}.interaction-timeline li{display:grid;grid-template-columns:1rem minmax(0,1fr);gap:.7rem;padding:0 0 1.1rem}.timeline-marker{width:.6rem;height:.6rem;border-radius:50%;margin-top:.3rem;background:var(--mx-accent)}.timeline-meta{display:flex;justify-content:space-between;gap:1rem;text-transform:capitalize}.interaction-timeline p{margin:.4rem 0;white-space:pre-wrap;overflow-wrap:anywhere}.empty-state{padding:1rem 0}.notice,.error-message{padding:.7rem 1rem;border-radius:.6rem;background:var(--mx-surface-raised)}.error-message{color:var(--mx-danger,#b42318)}@media(max-width:850px){.networking-layout{grid-template-columns:1fr}.networking-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.form-grid{grid-template-columns:1fr}.networking-summary{gap:.5rem}}
 </style>
