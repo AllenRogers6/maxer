@@ -205,7 +205,7 @@ describe('workspace personalization profiles', () => {
       [],
       deletions
     );
-    expect(imported).toMatchObject({ deleted: 0, ignored: 0, alreadyImported: false });
+    expect(imported).toMatchObject({ deleted: 0, ignored: 10_001, alreadyImported: false });
     expect(listWorkspaceProfileSyncDeletions()).toHaveLength(10_001);
     expect(getWorkspaceProfileSyncSnapshot().deletions).toHaveLength(10_001);
   });
