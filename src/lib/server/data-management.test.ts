@@ -200,7 +200,7 @@ describe('workspace data management', () => {
     expect(deleteWorkspacePersonalizationProfile(deletedProfile.id)).toBe(true);
     const result = exportWorkspaceData();
 
-    expect(result).toMatchObject({ format: 'maxer-data-export', version: 38 });
+    expect(result).toMatchObject({ format: 'maxer-data-export', version: 39 });
     expect(Number.isNaN(Date.parse(result.generatedAt))).toBe(false);
     expect(result.data.preferences).toHaveLength(1);
     expect(result.data.career_assessments).toHaveLength(1);
@@ -293,6 +293,8 @@ describe('workspace data management', () => {
     const savedResumeDesigns = result.data.resume_builder_designs ?? [];
     expect(savedResumeDesigns).toHaveLength(1);
     expect(savedResumeDesigns[0]).toMatchObject({ id: 'export-resume-builder-design', name: 'Saved export design', version: 1 });
+    expect(result.data.resume_profile_skill_assessments).toHaveLength(0);
+    expect(result.data.resume_profile_skill_evidence).toHaveLength(0);
     const resumeProfileEntries = result.data.resume_profile_entries ?? [];
     expect(resumeProfileEntries.length).toBeGreaterThan(0);
     expect(resumeProfileEntries.some((entry) => (entry as { entry_type?: string }).entry_type === 'experience_bullet')).toBe(true);
