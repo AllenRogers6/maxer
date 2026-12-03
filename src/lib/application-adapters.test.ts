@@ -8,6 +8,7 @@ import {
   getApplicationAdapterSubmissionSpec,
   getApplicationAdapterUploadSpec,
   getApplicationAdapterMaturity,
+  getApplicationPlatformSupport,
   isApplicationAdapterCapabilitySupported,
   isApplicationAdapterApiSubmissionPath,
   isApplicationAdapterHost,
@@ -261,6 +262,20 @@ describe('expanded ATS adapter registry fixtures', () => {
       expect(isApplicationAdapterCapabilitySupported(id, 'submit')).toBe(isSpecialized);
     }
   });
+  it('maps adapter maturity to truthful user-facing platform support levels', () => {
+    for (const id of APPLICATION_ADAPTER_IDS) {
+      const support = getApplicationPlatformSupport(id);
+      expect(support.level).toBe(
+        specialised.has(id) ? 'supported' : id === 'custom' ? 'limited' : 'manual'
+      );
+      expect(support.label).toBe(
+        specialised.has(id) ? 'Supported' : id === 'custom' ? 'Limited' : 'Manual'
+      );
+    }
+    expect(getApplicationPlatformSupport(null).level).toBe('unavailable');
+    expect(getApplicationPlatformSupport('unknown-provider').level).toBe('unavailable');
+  });
+
   it('matches every registered adapter selector against a hermetic employer-form HTML fixture', () => {
     for (const id of APPLICATION_ADAPTER_IDS) {
       const matched = matchingFixtureControls(id);
