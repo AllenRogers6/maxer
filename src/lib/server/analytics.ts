@@ -109,7 +109,7 @@ function median(values: number[]): number | null {
   const sorted = values.toSorted((left, right) => left - right);
   const middle = Math.floor(sorted.length / 2);
   const value = sorted.length % 2
-    ? sorted[middle]
+    ? (sorted[middle] ?? 0)
     : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
   return Number(value.toFixed(1));
 }
