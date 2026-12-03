@@ -177,6 +177,28 @@ export function listNetworkingContacts(ownerId: number): NetworkingContact[] {
     .all(ownerId) as ContactRow[]).map(mapContact);
 }
 
+export interface NetworkingContactSummary {
+  id: string;
+  fullName: string;
+  company: string;
+  role: string;
+  relationshipType: NetworkingRelationship;
+  status: NetworkingStatus;
+  nextFollowUpAt: string | null;
+  lastContactedAt: string | null;
+  updatedAt: string;
+}
+
+export function listNetworkingContactSummaries(ownerId: number): NetworkingContactSummary[] {
+  requireOwner(ownerId);
+  return getDatabase().sqlite.prepare(
+    'SELECT id, full_name AS fullName, company, role, relationship_type AS relationshipType, status, ' +
+    'next_follow_up_at AS nextFollowUpAt, last_contacted_at AS lastContactedAt, updated_at AS updatedAt ' +
+    'FROM networking_contacts WHERE owner_id = ? ' +
+    'ORDER BY CASE WHEN next_follow_up_at IS NULL THEN 1 ELSE 0 END, next_follow_up_at, full_name COLLATE NOCASE LIMIT 100'
+  ).all(ownerId) as NetworkingContactSummary[];
+}
+
 export function getNetworkingContact(ownerId: number, id: string): NetworkingContact | null {
   requireOwner(ownerId);
   const row = getDatabase().sqlite.prepare(contactSelect() + ' WHERE c.owner_id = ? AND c.id = ?')
