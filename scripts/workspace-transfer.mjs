@@ -502,18 +502,27 @@ async function importWorkspace(bundlePath) {
   const publicManifest = parsePublicManifest(JSON.parse(readFileSync(manifestPath, 'utf8')));
   validateTargetDirectory(directory);
 
+  const passphrase = await getPassphrase('Enter the workspace transfer passphrase: ');
   const targetKeyText = process.env.MAXER_DATABASE_KEY?.trim();
   if (!targetKeyText || !/^[a-f0-9]{64}$/i.test(targetKeyText)) {
     throw new Error('Workspace import requires a new destination MAXER_DATABASE_KEY from Electron OS-backed storage or a deployment secret manager.');
   }
   const targetKey = Buffer.from(targetKeyText, 'hex');
-  const passphrase = await getPassphrase('Enter the workspace transfer passphrase: ');
+  delete process.env.MAXER_DATABASE_KEY;
   const salt = Buffer.from(publicManifest.kdf.salt, 'base64url');
   if (salt.length !== 16 || salt.toString('base64url') !== publicManifest.kdf.salt) {
     targetKey.fill(0);
+    salt.fill(0);
     throw new Error('The transfer salt is malformed.');
   }
-  const transferKey = await deriveKey(passphrase, salt);
+  let transferKey;
+  try {
+    transferKey = await deriveKey(passphrase, salt);
+  } catch (error) {
+    targetKey.fill(0);
+    salt.fill(0);
+    throw error;
+  }
   const stage = join(directory, '.workspace-import-' + randomUUID());
   const published = [];
 
@@ -525,8 +534,12 @@ async function importWorkspace(bundlePath) {
     const indexPlaintext = decryptBuffer(
       encryptedIndex, transferKey, AAD_PREFIX + 'index', publicManifest.index.nonce, publicManifest.index.tag
     );
-    const index = parseIndex(indexPlaintext);
-    indexPlaintext.fill(0);
+    let index;
+    try {
+      index = parseIndex(indexPlaintext);
+    } finally {
+      indexPlaintext.fill(0);
+    }
     if (publicManifest.fileCount !== undefined && publicManifest.fileCount !== index.files.length) {
       throw new Error('The workspace transfer file count does not match its encrypted index.');
     }
