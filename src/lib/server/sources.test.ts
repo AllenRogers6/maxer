@@ -1317,7 +1317,7 @@ describe('Remotive public remote-jobs API', () => {
           company_name: 'Example Labs',
           url: 'https://remotive.com/remote-jobs/product/support-engineer-41',
           job_type: 'full_time',
-          publication_date: '2026-11-30T10:00:00',
+          publication_date: '2026-11-30T10:00:00+02:00',
           candidate_required_location: 'United States',
           description: '<p>Provide <strong>technical support</strong> to customers.</p>'
         },
@@ -1344,6 +1344,7 @@ describe('Remotive public remote-jobs API', () => {
       locationText: 'United States',
       employmentType: 'fulltime',
       workArrangement: 'remote',
+      postedAt: '2026-11-30T08:00:00.000Z',
       sourceUrl: 'https://remotive.com/remote-jobs/product/support-engineer-41',
       applyUrl: 'https://remotive.com/remote-jobs/product/support-engineer-41'
     });
