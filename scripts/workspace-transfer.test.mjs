@@ -109,3 +109,51 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('portable workspace transfer rekeys an existing SQLCipher database', () => {
+  const root = mkdtempSync(join(tmpdir(), 'maxer-encrypted-workspace-'));
+  const source = join(root, 'source');
+  const destination = join(root, 'destination');
+  const bundle = join(root, 'encrypted-transfer');
+  const sourceKey = 'd'.repeat(64);
+  const destinationKey = 'e'.repeat(64);
+  mkdirSync(source, { recursive: true });
+  const database = new Database(join(source, 'maxer.sqlite'));
+  database.pragma("cipher = 'sqlcipher'");
+  database.pragma('legacy = 4');
+  database.key(Buffer.from(sourceKey, 'hex'));
+  database.exec(`
+    CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+    CREATE TABLE owners (id INTEGER PRIMARY KEY, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+    CREATE TABLE preferences (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    CREATE TABLE sessions (token_hash TEXT PRIMARY KEY);
+    CREATE TABLE login_attempts (identifier TEXT PRIMARY KEY);
+    CREATE TABLE private_records (id TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `);
+  database.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run('0001_initial.sql', new Date().toISOString());
+  database.prepare('INSERT INTO owners (id, password_hash, created_at) VALUES (1, ?, ?)').run('encrypted-owner-hash', new Date().toISOString());
+  database.prepare('INSERT INTO preferences (id, created_at, updated_at) VALUES (1, ?, ?)').run(new Date().toISOString(), new Date().toISOString());
+  database.prepare('INSERT INTO private_records (id, value) VALUES (?, ?)').run('secret', 'encrypted database payload');
+  database.close();
+
+  try {
+    const exported = run(['export', bundle], source, { MAXER_DATABASE_KEY: sourceKey });
+    assert.equal(exported.status, 0, exported.stderr || exported.stdout);
+    mkdirSync(destination);
+    writeFileSync(join(destination, 'database-key.enc'), 'destination OS key envelope');
+    const imported = run(['import', bundle], destination, { MAXER_DATABASE_KEY: destinationKey });
+    assert.equal(imported.status, 0, imported.stderr || imported.stdout);
+
+    const restored = new Database(join(destination, 'maxer.sqlite'));
+    try {
+      configureDatabase(restored, Buffer.from(destinationKey, 'hex'));
+      assert.equal(restored.prepare('SELECT value FROM private_records WHERE id = ?').get('secret').value, 'encrypted database payload');
+      assert.equal(restored.pragma('integrity_check', { simple: true }), 'ok');
+    } finally {
+      restored.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
