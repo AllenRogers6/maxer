@@ -12,6 +12,7 @@
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
   import { emitPluginEvent, runPluginHook } from '#lib/ui/plugin-runtime.js';
+  import { isPluginReadableJobSource } from '#lib/plugins/job-source-policy.js';
   import type { PageData } from './$types.js';
   export let data: PageData;
   let password = '';
@@ -98,7 +99,7 @@
 
   async function refreshPluginDecorations() {
     const request = ++pluginDecorationRequest;
-    const jobs = data.jobs.filter((job) => !['himalayas', 'remotive'].some((source) => (job.sourceNames ?? '').toLowerCase().includes(source))).map(pluginSafeJob);
+    const jobs = data.jobs.filter((job) => isPluginReadableJobSource(job.sourceNames)).map(pluginSafeJob);
     emitPluginEvent('jobs.loaded', jobs.slice(0, 20));
     const decorated = await Promise.all(jobs.map(async (job) => [job.id, await runPluginHook('jobs.decorate', job)] as const));
     if (request === pluginDecorationRequest) pluginDecorations = Object.fromEntries(decorated);
@@ -220,7 +221,7 @@
   function selectJob(id: string) {
     selectedJobId = id;
     const job = data.jobs.find((item) => item.id === id);
-    if (job && !['himalayas', 'remotive'].some((source) => (job.sourceNames ?? '').toLowerCase().includes(source))) {
+    if (job && isPluginReadableJobSource(job.sourceNames)) {
       emitPluginEvent('job.selected', pluginSafeJob(job));
     }
     selectedCategoryIds = categoryOverrides[id] ?? (job?.categoryIds ?? []).filter((categoryId) => data.categories.some((category) => category.id === categoryId && !category.isBuiltin));
