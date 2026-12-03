@@ -17,6 +17,7 @@ Read the feature-specific guide from [docs/README.md](docs/README.md) when chang
 
 - Use .agents/skills/impeccable/SKILL.md for UI critique, accessibility, responsiveness, and UX hardening.
 - Use .agents/skills/improve-codebase-architecture/SKILL.md for evidence-backed module deepening and architecture reports.
+- Its required vocabulary dependency is .agents/skills/codebase-design/SKILL.md; its follow-up workflows use .agents/skills/grilling/SKILL.md and .agents/skills/domain-modeling/SKILL.md.
 - Use .agents/skills/thermo-nuclear-code-quality-review/SKILL.md for strict structural and maintainability audits.
 - Read .agents/skills/README.md for provenance, licensing, and scope.
 
