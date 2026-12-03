@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 const styles = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const designSystem = styles('../../routes/design-system.css');
 const motionSystem = styles('../../routes/motion-system.css');
+const workspaceRedesign = styles('../../routes/workspace-redesign.css');
 const themeOverrides = styles('../../routes/theme-overrides.css');
 const shellLayout = styles('../../routes/shell-layout.css');
 const appStyles = styles('../../routes/app.css');
@@ -30,8 +31,8 @@ describe('shared design-system contracts', () => {
 
   it('keeps the shared visual foundation restrained and surface-led', () => {
     expect(designSystem).toContain('--mx-radius-control: 8px;');
-    expect(designSystem).toContain('--mx-radius-card: 10px;');
-    expect(designSystem).toContain('--mx-radius-dialog: 16px;');
+    expect(designSystem).toContain('--mx-radius-card: 12px;');
+    expect(designSystem).toContain('--mx-radius-dialog: 14px;');
     expect(designSystem).not.toContain('border-radius: 20px;');
     expect(appStyles).not.toContain('radial-gradient(');
     expect(themeTokens).toContain("'--mx-gradient-surface': selected.surfaceMuted");
@@ -63,11 +64,19 @@ describe('shared design-system contracts', () => {
     const foundation = layout.indexOf("import './design-system.css'");
     const compatibility = layout.indexOf("import './theme-overrides.css'");
     const shell = layout.indexOf("import './shell-layout.css'");
+    const motion = layout.indexOf("import './motion-system.css'");
+    const workspace = layout.indexOf("import './workspace-redesign.css'");
 
     expect(pageStyles).toBeGreaterThan(-1);
     expect(pageStyles).toBeLessThan(foundation);
     expect(foundation).toBeLessThan(compatibility);
     expect(compatibility).toBeLessThan(shell);
+    expect(shell).toBeLessThan(motion);
+    expect(motion).toBeLessThan(workspace);
+    expect(workspaceRedesign).toContain('Professional career workbench');
+    expect(workspaceRedesign).toContain('header.global-nav');
+    expect(workspaceRedesign).toContain('.content .job-list > .job-card');
+    expect(workspaceRedesign).toContain('@media (prefers-reduced-motion: reduce)');
     expect(appStyles).toContain('Route-specific and authentication styling only');
     expect(designSystem).toContain('Global tokens, native-control resets');
     expect(themeOverrides).toContain('Compatibility layer for route-level classes');
