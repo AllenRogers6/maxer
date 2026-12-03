@@ -174,8 +174,8 @@ export async function fetchRemotive(
       employmentRelationship: relationship(jobType),
       workArrangement: 'remote',
       descriptionText: textValue(job?.description),
-      postedAt: postedAt && Number.isFinite(Date.parse(/(?:Z|[+-]\\d{2}:?\\d{2})$/i.test(postedAt) ? postedAt : postedAt + 'Z'))
-        ? new Date(/(?:Z|[+-]\\d{2}:?\\d{2})$/i.test(postedAt) ? postedAt : postedAt + 'Z').toISOString()
+      postedAt: postedAt && Number.isFinite(Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(postedAt) ? postedAt : postedAt + 'Z'))
+        ? new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(postedAt) ? postedAt : postedAt + 'Z').toISOString()
         : null,
       sourceUrl,
       applyUrl: sourceUrl
