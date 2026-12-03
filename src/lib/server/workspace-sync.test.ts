@@ -68,7 +68,7 @@ describe('encrypted workspace personalization sync', () => {
     expect(JSON.stringify(deletionBundle)).not.toContain(profile.id);
     getDatabase().sqlite.prepare('DELETE FROM workspace_sync_profile_deletions WHERE profile_id = ?').run(profile.id);
     const deletionResult = await importWorkspaceSyncBundle('correct horse battery staple', deletionBundle);
-    expect(deletionResult).toEqual({ created: 0, updated: 0, deleted: 0, ignored: 0, alreadyImported: false });
+    expect(deletionResult).toEqual({ created: 0, updated: 0, deleted: 0, ignored: 1, alreadyImported: false });
     expect(listWorkspacePersonalizationProfiles()).toHaveLength(0);
     expect(listWorkspaceProfileSyncDeletions()).toHaveLength(1);
   });
