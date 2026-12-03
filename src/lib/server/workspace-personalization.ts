@@ -380,7 +380,7 @@ export function importWorkspaceProfileSyncItems(
       const effectiveDeletedAt = previousTombstone && previousTombstone > item.deletedAt
         ? previousTombstone
         : item.deletedAt;
-      if (current && current.updatedAt >= effectiveDeletedAt) {
+      if (current && current.updatedAt > effectiveDeletedAt) {
         if (previousTombstone && current.updatedAt > previousTombstone) {
           client.prepare('DELETE FROM workspace_sync_profile_deletions WHERE profile_id = ?').run(item.id);
           tombstones.delete(item.id);
@@ -420,6 +420,7 @@ export function importWorkspaceProfileSyncItems(
         continue;
       }
 
+      if (current) names.delete(current.name.toLocaleLowerCase('en-US'));
       const name = uniqueImportedProfileName(item.name, names);
       const createdAt = current && current.createdAt < item.createdAt
         ? current.createdAt
@@ -428,7 +429,6 @@ export function importWorkspaceProfileSyncItems(
         client.prepare(
           'UPDATE workspace_personalization_profiles SET name = ?, description = ?, preferences_json = ?, created_at = ?, updated_at = ? WHERE id = ?'
         ).run(name, item.description, JSON.stringify(item.preferences), createdAt, item.updatedAt, item.id);
-        names.delete(current.name.toLocaleLowerCase('en-US'));
         updated += 1;
       } else {
         if (profiles.size >= PROFILE_LIMIT) {
