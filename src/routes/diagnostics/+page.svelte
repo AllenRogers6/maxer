@@ -138,7 +138,6 @@
   <section class="diagnostic-health" aria-labelledby="diagnostic-health-title">
     <div class="diagnostic-health-heading">
       <div>
-        <p class="eyebrow">SYSTEM OVERVIEW</p>
         <h2 id="diagnostic-health-title">Application health</h2>
       </div>
       <p class="fine-print">Read-only checks. Some runtimes are checked only while in use.</p>
@@ -178,7 +177,7 @@
         <Badge tone={healthTone(data.health.browser.state)}>{data.health.browser.activeSessions > 0 ? 'In use' : 'On demand'}</Badge>
       </article>
       <article class="diagnostic-health-item">
-        <div class="diagnostic-health-icon"><Icon name="hard-drive" size={18} /></div>
+        <div class="diagnostic-health-icon"><Icon name="hard_drive" size={18} /></div>
         <div class="diagnostic-health-copy"><strong>Maxer data volume</strong><p>{formatBytes(data.health.disk.availableBytes)}</p><small>{data.health.disk.detail}</small></div>
         <Badge tone={healthTone(data.health.disk.state)}>{healthLabel(data.health.disk.state)}</Badge>
       </article>
