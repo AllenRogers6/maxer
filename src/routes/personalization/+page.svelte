@@ -236,7 +236,7 @@
     <div class="section-heading">
       <div>
         <h2 id="profile-create-title">{editingProfileId ? "Edit profile details" : "Save current preferences as a profile"}</h2>
-        <p>{editingProfileId ? "Change the profile label without replacing its saved search or recommendation settings." : "A profile captures job filters, location and pay preferences, match scoring, and recommendation behavior. It does not change your account, security, or automation permissions."}</p>
+        <p>{editingProfileId ? "Change the profile label without replacing its saved search or recommendation settings." : "A profile captures job filters, location and pay preferences, match scoring, recommendation behavior, and market-data provider/scope settings. It does not change your account, security, or automation permissions."}</p>
       </div>
       <span class="profile-count">{profiles.length} / 30</span>
     </div>
