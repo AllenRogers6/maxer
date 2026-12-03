@@ -147,7 +147,7 @@ main.content.standalone { padding-top: 32px; }
 :where(.content) .danger-button,
 :where(.content) button.primary,
 :where(.content) button.secondary {
-  min-height: 38px; padding: 8px 12px; border-radius: 7px;
+  min-height: 44px; padding: 9px 13px; border-radius: 7px;
   font-size: 12px; font-weight: 680; box-shadow: none; transform: none;
 }
 :where(.content) .primary { border: 1px solid var(--mx-accent); background: var(--mx-accent); color: #FFFFFF; }
@@ -160,7 +160,7 @@ main.content.standalone { padding-top: 32px; }
 :where(.content) input:not([type=checkbox]):not([type=radio]),
 :where(.content) select,
 :where(.content) textarea {
-  min-height: 40px; padding: 9px 11px; border: 1px solid var(--mx-border-strong);
+  min-height: 44px; padding: 10px 12px; border: 1px solid var(--mx-border-strong);
   border-radius: 7px; background: var(--mx-surface); color: var(--mx-text); font-size: 12.5px;
 }
 :where(.content) textarea { min-height: 88px; line-height: 1.5; }
