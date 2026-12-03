@@ -26,6 +26,7 @@
   let interactionSummary = '';
   let occurredAt = new Date().toISOString().slice(0, 16);
   let nextFollowUpAt = '';
+  let interactionApplicationId = '';
   $: filteredContacts = contacts.filter((item) =>
     [item.fullName, item.company, item.role, item.email ?? '', item.relationshipType, item.status]
       .join(' ').toLowerCase().includes(search.trim().toLowerCase()));
@@ -159,7 +160,8 @@
           kind: interactionKind,
           summary: interactionSummary,
           occurredAt: new Date(occurredAt).toISOString(),
-          nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt).toISOString() : null
+          nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt).toISOString() : null,
+          applicationId: interactionApplicationId || null
         })
       });
       const result = await response.json() as { interaction?: Interaction; error?: string };
@@ -167,6 +169,7 @@
       interactions = [result.interaction, ...interactions];
       interactionSummary = '';
       nextFollowUpAt = '';
+      interactionApplicationId = '';
       await loadHistory(selectedContact.id);
       const latest = contacts.find((item) => item.id === selectedContact?.id);
       if (latest) {
@@ -260,6 +263,7 @@
             <label class="field"><span>Interaction type</span><select bind:value={interactionKind}><option value="email">Email</option><option value="call">Call</option><option value="meeting">Meeting</option><option value="message">Message</option><option value="event">Event</option><option value="note">Note</option></select></label>
             <label class="field"><span>When</span><input type="datetime-local" bind:value={occurredAt} required /></label>
             <label class="field"><span>Set follow-up</span><input type="datetime-local" bind:value={nextFollowUpAt} /></label>
+            <label class="field"><span>Related application (optional)</span><select bind:value={interactionApplicationId}><option value="">No related application</option>{#each data.applications as application (application.id)}<option value={application.id}>{application.label} · {application.status.replaceAll('_', ' ')}</option>{/each}</select></label>
           </div>
           <label class="field"><span>Summary *</span><textarea bind:value={interactionSummary} rows="2" maxlength="2000" required placeholder="What was discussed? What should you remember?"></textarea></label>
           <button class="primary" type="submit" disabled={savingInteraction}>{savingInteraction ? 'Saving…' : 'Log interaction'}</button>
@@ -269,7 +273,7 @@
         {:else if interactions.length}
           <ol class="interaction-timeline">
             {#each interactions as interaction (interaction.id)}
-              <li><div class="timeline-marker"></div><div><div class="timeline-meta"><strong>{interaction.kind}</strong><time>{dateLabel(interaction.occurredAt)}</time></div><p>{interaction.summary}</p>{#if interaction.nextFollowUpAt}<small>Follow up: {dateLabel(interaction.nextFollowUpAt)}</small>{/if}</div></li>
+              <li><div class="timeline-marker"></div><div><div class="timeline-meta"><strong>{interaction.kind}</strong><time>{dateLabel(interaction.occurredAt)}</time></div><p>{interaction.summary}</p>{#if interaction.applicationId}<small>Related application: {data.applications.find((application) => application.id === interaction.applicationId)?.label ?? 'Application'}</small>{/if}{#if interaction.nextFollowUpAt}<small>Follow up: {dateLabel(interaction.nextFollowUpAt)}</small>{/if}</div></li>
             {/each}
           </ol>
         {:else}
