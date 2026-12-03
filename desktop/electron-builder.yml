@@ -15,6 +15,7 @@ asarUnpack:
   - scripts/maxer-cli-routes.json
   - scripts/restore.mjs
   - scripts/set-database-encryption.mjs
+  - scripts/workspace-transfer.mjs
   - scripts/start.mjs
   - worker.mjs
 npmRebuild: false
@@ -28,6 +29,7 @@ files:
   - scripts/desktop.mjs
   - scripts/database-key.mjs
   - scripts/set-database-encryption.mjs
+  - scripts/workspace-transfer.mjs
   - scripts/backup.mjs
   - scripts/backup-restore-utils.mjs
   - scripts/restore.mjs
