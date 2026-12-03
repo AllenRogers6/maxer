@@ -6,7 +6,7 @@ const password = 'maxer-cross-feature-e2e-password';
 const sameOriginHeaders = { origin: 'http://127.0.0.1:4173' };
 
 const themePresets = {
-  teal: '#0D9488',
+  teal: '#0A786B',
   ocean: '#2563EB',
   forest: '#23835B',
   violet: '#7656C8',
