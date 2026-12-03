@@ -220,7 +220,9 @@
   function selectJob(id: string) {
     selectedJobId = id;
     const job = data.jobs.find((item) => item.id === id);
-    if (job) emitPluginEvent('job.selected', pluginSafeJob(job));
+    if (job && !['himalayas', 'remotive'].some((source) => (job.sourceNames ?? '').toLowerCase().includes(source))) {
+      emitPluginEvent('job.selected', pluginSafeJob(job));
+    }
     selectedCategoryIds = categoryOverrides[id] ?? (job?.categoryIds ?? []).filter((categoryId) => data.categories.some((category) => category.id === categoryId && !category.isBuiltin));
     mobileDetailOpen = true;
     void fetch('/api/analytics', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'job_view', jobId: id, origin: 'jobs-list' }) }).catch(() => undefined);
