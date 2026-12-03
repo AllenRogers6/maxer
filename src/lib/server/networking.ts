@@ -188,17 +188,19 @@ export function createNetworkingContact(ownerId: number, input: NetworkingContac
   requireOwner(ownerId);
   const normalized = normalizeNetworkingContactInput(input);
   const client = getDatabase().sqlite;
-  const count = (client.prepare('SELECT COUNT(*) AS count FROM networking_contacts WHERE owner_id = ?').get(ownerId) as { count: number }).count;
-  if (count >= 1000) throw new NetworkingError('You can keep up to 1,000 networking contacts. Remove an older record before adding another.', 409);
   const id = randomUUID();
   const now = new Date().toISOString();
-  client.prepare(`INSERT INTO networking_contacts
-    (id, owner_id, full_name, company, role, email, phone, linkedin_url, relationship_type, status, source, notes, next_follow_up_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-    id, ownerId, normalized.fullName, normalized.company, normalized.role, normalized.email, normalized.phone,
-    normalized.linkedinUrl, normalized.relationshipType, normalized.status, normalized.source, normalized.notes,
-    normalized.nextFollowUpAt, now, now
-  );
+  client.transaction(() => {
+    const count = (client.prepare('SELECT COUNT(*) AS count FROM networking_contacts WHERE owner_id = ?').get(ownerId) as { count: number }).count;
+    if (count >= 1000) throw new NetworkingError('You can keep up to 1,000 networking contacts. Remove an older record before adding another.', 409);
+    client.prepare(`INSERT INTO networking_contacts
+      (id, owner_id, full_name, company, role, email, phone, linkedin_url, relationship_type, status, source, notes, next_follow_up_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      id, ownerId, normalized.fullName, normalized.company, normalized.role, normalized.email, normalized.phone,
+      normalized.linkedinUrl, normalized.relationshipType, normalized.status, normalized.source, normalized.notes,
+      normalized.nextFollowUpAt, now, now
+    );
+  }).immediate();
   const created = getNetworkingContact(ownerId, id);
   if (!created) throw new Error('The networking contact could not be loaded after saving.');
   return created;
@@ -240,17 +242,17 @@ export function createNetworkingInteraction(ownerId: number, contactId: string, 
   const nextFollowUpAt = cleanDate(input.nextFollowUpAt, 'follow-up', true);
   const applicationId = cleanOptional(input.applicationId, 'application identifier', 64);
   const client = getDatabase().sqlite;
-  const contact = client.prepare('SELECT status FROM networking_contacts WHERE owner_id = ? AND id = ?')
-    .get(ownerId, contactId) as { status: string } | undefined;
-  if (!contact) throw new NetworkingError('Contact was not found.', 404);
-  if (applicationId && !client.prepare('SELECT 1 FROM applications WHERE id = ? AND owner_id = ?').get(applicationId, ownerId)) {
-    throw new NetworkingError('The selected application was not found.', 404);
-  }
-  const count = (client.prepare('SELECT COUNT(*) AS count FROM networking_interactions WHERE owner_id = ? AND contact_id = ?').get(ownerId, contactId) as { count: number }).count;
-  if (count >= 500) throw new NetworkingError('This contact already has 500 interaction records.', 409);
   const id = randomUUID();
   const now = new Date().toISOString();
   const save = client.transaction(() => {
+    if (!client.prepare('SELECT 1 FROM networking_contacts WHERE owner_id = ? AND id = ?').get(ownerId, contactId)) {
+      throw new NetworkingError('Contact was not found.', 404);
+    }
+    if (applicationId && !client.prepare('SELECT 1 FROM applications WHERE id = ? AND owner_id = ?').get(applicationId, ownerId)) {
+      throw new NetworkingError('The selected application was not found.', 404);
+    }
+    const count = (client.prepare('SELECT COUNT(*) AS count FROM networking_interactions WHERE owner_id = ? AND contact_id = ?').get(ownerId, contactId) as { count: number }).count;
+    if (count >= 500) throw new NetworkingError('This contact already has 500 interaction records.', 409);
     client.prepare(`INSERT INTO networking_interactions
       (id, owner_id, contact_id, application_id, kind, summary, occurred_at, next_follow_up_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, ownerId, contactId, applicationId, kind, summary, occurredAt, nextFollowUpAt, now);
@@ -265,7 +267,7 @@ export function createNetworkingInteraction(ownerId: number, contactId: string, 
         .run(nextFollowUpAt, now, ownerId, contactId);
     }
   });
-  save();
+  save.immediate();
   const created = client.prepare(`SELECT id, contact_id AS contactId, application_id AS applicationId,
     kind, summary, occurred_at AS occurredAt, next_follow_up_at AS nextFollowUpAt, created_at AS createdAt
     FROM networking_interactions WHERE id = ? AND owner_id = ?`).get(id, ownerId) as NetworkingInteraction | undefined;
