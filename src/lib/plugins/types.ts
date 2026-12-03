@@ -6,6 +6,8 @@ export const PLUGIN_PERMISSION_IDS = [
   'jobs.modify',
   'jobs.decorate',
   'applications.read',
+  'planner.read',
+  'networking.read',
   'storage'
 ] as const;
 
