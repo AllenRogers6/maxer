@@ -19,6 +19,26 @@
   $: errorCount = summary.byLevel.error + summary.byLevel.fatal;
   $: hasFilters = level !== 'all' || scope !== 'all';
 
+  function healthTone(state: string): 'success' | 'warning' | 'danger' | 'neutral' {
+    if (state === 'healthy') return 'success';
+    if (state === 'warning') return 'warning';
+    return 'neutral';
+  }
+
+  function healthLabel(state: string): string {
+    if (state === 'healthy') return 'Healthy';
+    if (state === 'warning') return 'Needs attention';
+    if (state === 'inactive') return 'Inactive';
+    return 'Unknown';
+  }
+
+  function formatBytes(bytes: number | null): string {
+    if (bytes === null) return 'Unavailable';
+    if (bytes >= 1024 ** 3) return (bytes / 1024 ** 3).toFixed(1) + ' GB free';
+    if (bytes >= 1024 ** 2) return Math.round(bytes / 1024 ** 2) + ' MB free';
+    return Math.round(bytes / 1024) + ' KB free';
+  }
+
   async function refresh() {
     if (busy) return;
     busy = true;
@@ -113,6 +133,61 @@
     <article><span>Errors</span><strong class:diagnostic-value-danger={errorCount > 0}>{errorCount.toLocaleString()}</strong><small>Errors and fatal events</small></article>
     <article><span>Warnings</span><strong class:diagnostic-value-warning={summary.byLevel.warn > 0}>{summary.byLevel.warn.toLocaleString()}</strong><small>Needs investigation</small></article>
     <article><span>Latest event</span><strong class="diagnostic-latest">{summary.latestAt ? new Date(summary.latestAt).toLocaleTimeString() : 'None'}</strong><small>{summary.latestAt ? new Date(summary.latestAt).toLocaleDateString() : 'No events recorded'}</small></article>
+  </section>
+
+  <section class="diagnostic-health" aria-labelledby="diagnostic-health-title">
+    <div class="diagnostic-health-heading">
+      <div>
+        <p class="eyebrow">SYSTEM OVERVIEW</p>
+        <h2 id="diagnostic-health-title">Application health</h2>
+      </div>
+      <p class="fine-print">Read-only checks. Some runtimes are checked only while in use.</p>
+    </div>
+    <div class="diagnostic-health-list">
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="database" size={18} /></div>
+        <div class="diagnostic-health-copy"><strong>Database integrity</strong><p>{data.health.database.detail}</p></div>
+        <Badge tone={healthTone(data.health.database.state)}>{healthLabel(data.health.database.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="activity" size={18} /></div>
+        <div class="diagnostic-health-copy"><strong>Background worker</strong><p>{data.health.worker.detail}</p></div>
+        <Badge tone={healthTone(data.health.worker.state)}>{healthLabel(data.health.worker.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="radar" size={18} /></div>
+        <div class="diagnostic-health-copy">
+          <strong>Job sources</strong>
+          <p>{data.health.sources.enabled} enabled of {data.health.sources.total} configured · {data.health.sources.failing} unresolved failures</p>
+          <small>{data.health.sources.lastSuccessAt ? 'Latest successful retrieval: ' + new Date(data.health.sources.lastSuccessAt).toLocaleString() : data.health.sources.detail}</small>
+        </div>
+        <Badge tone={healthTone(data.health.sources.state)}>{healthLabel(data.health.sources.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="memory" size={18} /></div>
+        <div class="diagnostic-health-copy"><strong>Local AI runtime</strong><p>{data.health.localAi.detail}</p></div>
+        <Badge tone={healthTone(data.health.localAi.state)}>{healthLabel(data.health.localAi.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="web" size={18} /></div>
+        <div class="diagnostic-health-copy">
+          <strong>Browser activity</strong>
+          <p>{data.health.browser.activeSessions} active application sessions · {data.health.browser.profiles} saved browser profiles</p>
+          <small>{data.health.browser.detail}</small>
+        </div>
+        <Badge tone={healthTone(data.health.browser.state)}>{data.health.browser.activeSessions > 0 ? 'In use' : 'On demand'}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="hard-drive" size={18} /></div>
+        <div class="diagnostic-health-copy"><strong>Maxer data volume</strong><p>{formatBytes(data.health.disk.availableBytes)}</p><small>{data.health.disk.detail}</small></div>
+        <Badge tone={healthTone(data.health.disk.state)}>{healthLabel(data.health.disk.state)}</Badge>
+      </article>
+      <article class="diagnostic-health-item">
+        <div class="diagnostic-health-icon"><Icon name="archive" size={18} /></div>
+        <div class="diagnostic-health-copy"><strong>Workspace backups</strong><p>{data.health.backups.detail}</p></div>
+        <Badge tone="neutral">Manual</Badge>
+      </article>
+    </div>
   </section>
 
   <section class="diagnostic-toolbar" aria-label="Diagnostic filters">
