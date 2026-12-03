@@ -1,6 +1,6 @@
 MAXER — PORTABLE LOCAL RELEASE
 
-The stable GitHub release workflow currently publishes the Linux x64 portable archive. The Windows and macOS portable cross-build outputs are maintainer test artifacts and are not stable public release assets until their sidecar binaries have a verified signing/notarization process. This guide applies when you have a portable archive for your platform. It does not describe the separately packaged Electron desktop application. For Electron installation, development, packaging, keyring requirements, and desktop troubleshooting, see:
+The release workflow is configured to build native Electron installers for Windows x64, Linux x64, macOS Apple silicon, and macOS Intel, and a separate Linux x64 portable archive. Native Windows/macOS installers require successful signing and notarization; a configured workflow is not proof that signed artifacts have been published or accepted. Windows/macOS portable cross-build archives are maintainer test artifacts, not stable distribution assets. This guide applies only to the portable archive. It does not describe the separately packaged Electron desktop installers. For Electron installation, development, packaging, keyring requirements, and desktop troubleshooting, see:
 
 https://github.com/AllenRogers6/maxer/blob/main/docs/desktop.md
 

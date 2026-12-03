@@ -4,7 +4,13 @@ Release channels, tag formats, and promotion rules are defined in the [release m
 
 This checklist is the release record for Maxer. A generated installer or archive is not proof that the application launches, upgrades, preserves user data, or restores successfully.
 
-## Status snapshot — 2026-12-02
+## Status snapshot — 2026-12-03
+
+### Hosted CI execution blocker
+
+The current `main` commit (`c54b08b328514d6d4de0ff5e7616630eb04faea1`) has a GitHub Actions CI run marked failed. Its only job started and ended within seconds with **zero executed steps**. The desktop platform matrix also reports failures with zero executed steps (the macOS ARM64 job was still queued at the time of inspection). GitHub exposes no job-step logs for these runs. This does not establish a code-level test failure, but it also does not establish a passing hosted validation run. Resolve the Actions runner/job initialization issue and obtain green hosted checks on the exact release commit before promotion.
+
+
 
 | Area | Current evidence | Release status |
 |---|---|---|
