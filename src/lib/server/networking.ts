@@ -41,24 +41,24 @@ export interface NetworkingInteraction {
 
 export interface NetworkingContactInput {
   fullName: string;
-  company?: string;
-  role?: string;
-  email?: string | null;
-  phone?: string | null;
-  linkedinUrl?: string | null;
+  company?: string | undefined;
+  role?: string | undefined;
+  email?: string | null | undefined;
+  phone?: string | null | undefined;
+  linkedinUrl?: string | null | undefined;
   relationshipType: NetworkingRelationship;
-  status?: NetworkingStatus;
-  source?: string;
-  notes?: string;
-  nextFollowUpAt?: string | null;
+  status?: NetworkingStatus | undefined;
+  source?: string | undefined;
+  notes?: string | undefined;
+  nextFollowUpAt?: string | null | undefined;
 }
 
 export interface NetworkingInteractionInput {
   kind: NetworkingInteractionKind;
   summary: string;
-  occurredAt?: string;
-  nextFollowUpAt?: string | null;
-  applicationId?: string | null;
+  occurredAt?: string | undefined;
+  nextFollowUpAt?: string | null | undefined;
+  applicationId?: string | null | undefined;
 }
 
 type ContactRow = Omit<NetworkingContact, 'relationshipType' | 'status'> & {
