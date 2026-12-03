@@ -307,7 +307,7 @@ describe('private resume document API', () => {
     expect((await (await listResumes(event('GET', '/api/resumes'))).json() as { resumes: unknown[] }).resumes).toHaveLength(1);
     expect(getDatabase().sqlite.prepare('SELECT id FROM resume_profiles').all()).toHaveLength(0);
 
-    const profile = { ...extractionBody.extraction.profile, fullName: 'Jane Example', phoneCountry: 'US' };
+    const profile = { ...extractionBody.extraction.profile, fullName: 'Jane Example', phoneCountry: 'US' } as ExtractedResumeProfile & { phoneCountry: string };
     const unconfirmed = await confirmProfile(event('PUT', '/api/resumes/' + uploadBody.resume.id + '/extract', { body: JSON.stringify(profile) }));
     expect(unconfirmed.status).toBe(400);
     expect(getDatabase().sqlite.prepare('SELECT id FROM resume_profiles').all()).toHaveLength(0);
