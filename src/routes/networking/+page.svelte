@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageData } from './$types.js';
+  import { onMount } from 'svelte';
   import PageHeader from '#lib/components/ui/PageHeader.svelte';
   import Badge from '#lib/components/ui/Badge.svelte';
 
@@ -56,6 +57,8 @@
 
   function startNew() {
     editingId = '';
+    selectedId = '';
+    interactions = [];
     form = emptyContact();
     notice = '';
     errorMessage = '';
@@ -90,6 +93,7 @@
   async function saveContact(event: SubmitEvent) {
     event.preventDefault();
     saving = true; notice = ''; errorMessage = '';
+    const wasEditing = Boolean(editingId);
     try {
       const response = await fetch(editingId ? '/api/networking/' + editingId : '/api/networking', {
         method: editingId ? 'PATCH' : 'POST',
@@ -109,7 +113,7 @@
         phone: saved.phone ?? '', linkedinUrl: saved.linkedinUrl ?? '', relationshipType: saved.relationshipType,
         status: saved.status, source: saved.source, notes: saved.notes, nextFollowUpAt: toLocal(saved.nextFollowUpAt)
       };
-      notice = editingId === saved.id ? 'Contact saved.' : 'Contact saved.';
+      notice = wasEditing ? 'Contact updated.' : 'Contact created.';
       await loadHistory(saved.id);
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Contact could not be saved.';
@@ -117,8 +121,10 @@
   }
 
   async function selectContact(id: string) {
+    const contact = contacts.find((item) => item.id === id);
+    if (!contact) return;
     selectedId = id;
-    if (!editingId) startNew();
+    startEdit(contact);
     await loadHistory(id);
   }
 
@@ -180,11 +186,7 @@
     return Number.isFinite(date.getTime()) ? date.toLocaleString() : 'Not scheduled';
   }
 
-  $: if (data.contacts.length && selectedId && interactions.length === 0 && !loadingHistory) {
-    // The first history request is made by the page after mount below.
-  }
-  import { onMount } from 'svelte';
-  onMount(() => { if (selectedId) void loadHistory(selectedId); });
+    onMount(() => { if (selectedId) void loadHistory(selectedId); });
 </script>
 
 <svelte:head>
