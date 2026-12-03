@@ -77,7 +77,6 @@
 
   async function revokeFeed() {
     if (savingFeed) return;
-    revokeDialogOpen = false;
     savingFeed = true; notice = ''; errorMessage = '';
     try {
       const response = await fetch('/api/integrations', { method: 'DELETE' });
@@ -88,7 +87,10 @@
       notice = 'Calendar subscription revoked.';
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : 'Calendar feed could not be revoked.';
-    } finally { savingFeed = false; }
+    } finally {
+      savingFeed = false;
+      revokeDialogOpen = false;
+    }
   }
 
   onMount(() => { void refreshFeedStatus(); });
