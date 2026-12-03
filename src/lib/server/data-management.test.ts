@@ -198,6 +198,20 @@ describe('workspace data management', () => {
     createWorkspacePersonalizationProfile({ name: 'Local support roles', description: 'Saved search strategy.' });
     const deletedProfile = createWorkspacePersonalizationProfile({ name: 'Deleted sync profile' });
     expect(deleteWorkspacePersonalizationProfile(deletedProfile.id)).toBe(true);
+
+    const skillEntry = client.prepare(
+      "SELECT id FROM resume_profile_entries WHERE section = 'skills' AND entry_type = 'skill' AND value = ?"
+    ).get('Microsoft Excel') as { id: string };
+    const evidenceEntry = client.prepare(
+      "SELECT id FROM resume_profile_entries WHERE entry_type = 'experience_bullet' LIMIT 1"
+    ).get() as { id: string };
+    client.prepare(
+      'INSERT INTO resume_profile_skill_assessments (skill_entry_id, proficiency_level, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    ).run(skillEntry.id, 'proficient', timestamp, timestamp, timestamp);
+    client.prepare(
+      'INSERT INTO resume_profile_skill_evidence (id, skill_entry_id, evidence_entry_id, confirmed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run('export-skill-evidence-link', skillEntry.id, evidenceEntry.id, timestamp, timestamp, timestamp);
+
     const result = exportWorkspaceData();
 
     expect(result).toMatchObject({ format: 'maxer-data-export', version: 39 });
@@ -293,8 +307,17 @@ describe('workspace data management', () => {
     const savedResumeDesigns = result.data.resume_builder_designs ?? [];
     expect(savedResumeDesigns).toHaveLength(1);
     expect(savedResumeDesigns[0]).toMatchObject({ id: 'export-resume-builder-design', name: 'Saved export design', version: 1 });
-    expect(result.data.resume_profile_skill_assessments).toHaveLength(0);
-    expect(result.data.resume_profile_skill_evidence).toHaveLength(0);
+    expect(result.data.resume_profile_skill_assessments).toMatchObject([{
+      skill_entry_id: skillEntry.id,
+      proficiency_level: 'proficient',
+      confirmed_at: timestamp
+    }]);
+    expect(result.data.resume_profile_skill_evidence).toMatchObject([{
+      id: 'export-skill-evidence-link',
+      skill_entry_id: skillEntry.id,
+      evidence_entry_id: evidenceEntry.id,
+      confirmed_at: timestamp
+    }]);
     const resumeProfileEntries = result.data.resume_profile_entries ?? [];
     expect(resumeProfileEntries.length).toBeGreaterThan(0);
     expect(resumeProfileEntries.some((entry) => (entry as { entry_type?: string }).entry_type === 'experience_bullet')).toBe(true);
