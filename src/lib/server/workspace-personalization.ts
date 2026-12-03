@@ -35,7 +35,7 @@ export const workspaceProfilePreferencesSchema = z.object({
   preferredWorkArrangement: z.enum(['any', 'remote', 'hybrid', 'onsite']),
   includeContract: z.boolean(),
   includeGovernmentJobs: z.boolean(),
-  minimumPayCents: z.number().int().min(0).max(20_000_000).nullable(),
+  minimumPayCents: z.number().int().min(0).max(500_000_000).nullable(),
   searchQuery: z.string().max(120),
   targetTitles: z.array(z.string().trim().min(1).max(80)).max(30),
   requiredKeywords: z.array(z.string().trim().min(1).max(60)).max(30),
@@ -50,11 +50,9 @@ export const workspaceProfilePreferencesSchema = z.object({
   preferredIndustries: z.array(z.string().trim().min(1).max(60)).max(30),
   preferredShifts: z.array(z.string().trim().min(1).max(60)).max(30),
   matchScoringSignals: z.array(scoringSignalSchema).max(28)
-    .refine((signals) => signals.some((signal) => signal.enabled && signal.weight > 0),
-      'Enable at least one match signal with a positive weight.')
     .refine((signals) => new Set(signals.map((signal) => signal.id)).size === signals.length,
       'Match signal identifiers must be unique.')
-    .refine((signals) => new Set(signals.map((signal) => signal.label.toLocaleLowerCase())).size === signals.length,
+    .refine((signals) => new Set(signals.map((signal) => signal.label.toLocaleLowerCase('en-US'))).size === signals.length,
       'Match signal names must be unique.'),
   maxCommuteMinutes: z.number().int().min(5).max(180),
   minimumPayHard: z.boolean(),
