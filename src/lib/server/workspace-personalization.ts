@@ -230,6 +230,31 @@ export function updateWorkspacePersonalizationProfile(
   return row ? mapProfile(row) : null;
 }
 
+export function updateWorkspacePersonalizationProfileDetails(
+  id: string,
+  input: { name: unknown; description?: unknown }
+): WorkspacePersonalizationProfile | null {
+  const client = getDatabase().sqlite;
+  const name = validateName(input.name);
+  const description = validateDescription(input.description);
+  const now = new Date().toISOString();
+  try {
+    const result = client.prepare(
+      'UPDATE workspace_personalization_profiles SET name = ?, description = ?, updated_at = ? WHERE id = ?'
+    ).run(name, description, now, id);
+    if (!result.changes) return null;
+  } catch (error) {
+    if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
+      throw new WorkspacePersonalizationError('A personalization profile with that name already exists.', 409);
+    }
+    throw error;
+  }
+  const row = client.prepare(
+    'SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt FROM workspace_personalization_profiles WHERE id = ?'
+  ).get(id) as WorkspacePersonalizationProfile | undefined;
+  return row ? mapProfile(row) : null;
+}
+
 export function applyWorkspacePersonalizationProfile(id: string): WorkspacePersonalizationProfile {
   const client = getDatabase().sqlite;
   const row = client.prepare(
