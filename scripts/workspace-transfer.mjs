@@ -2,9 +2,9 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, 
 import Database from 'better-sqlite3';
 import {
   chmodSync, closeSync, existsSync, lstatSync, mkdirSync,
-  openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync
+  createReadStream, createWriteStream, openSync, readFileSync, readSync, readdirSync,
+  renameSync, rmSync, statSync, writeFileSync
 } from 'node:fs';
-import { createReadStream, createWriteStream } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import { pipeline } from 'node:stream/promises';
@@ -431,13 +431,14 @@ async function exportWorkspace(target) {
     if (integrity !== 'ok') throw new Error('The source workspace database failed its integrity check.');
     const escaped = snapshotPath.replaceAll("'", "''");
     source.exec("VACUUM INTO '" + escaped + "'");
-    if (!hasPlaintextSqliteHeader(snapshotPath)) {
-      throw new Error('Could not create a clean SQLite migration snapshot.');
+    const snapshotIsPlaintext = hasPlaintextSqliteHeader(snapshotPath);
+    if (!snapshotIsPlaintext && !sourceKey) {
+      throw new Error('The workspace snapshot uses an unexpected encryption format.');
     }
 
     const snapshot = new Database(snapshotPath);
     try {
-      if (hasPlaintextSqliteHeader(snapshotPath)) {
+      if (snapshotIsPlaintext) {
         snapshot.pragma("cipher = 'sqlcipher'");
         snapshot.pragma('legacy = 4');
       } else if (sourceKey) {
@@ -627,10 +628,13 @@ async function importWorkspace(bundlePath) {
       const destination = join(stage, ...segments);
       mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
       if (statSync(source).size !== entry.size) throw new Error('A transferred workspace file has an unexpected encrypted size: ' + entry.path);
+      // Keep import sequential to bound concurrent streams and disk pressure.
+      // oxlint-disable-next-line eslint/no-await-in-loop
       await decryptFile(
         source, destination, transferKey, AAD_PREFIX + 'file:' + entry.path, entry.nonce, entry.tag
       );
       const details = statSync(destination);
+      // oxlint-disable-next-line eslint/no-await-in-loop
       const digest = await hashFile(destination);
       if (details.size !== entry.size || digest !== entry.sha256) {
         throw new Error('A transferred workspace file failed its integrity check: ' + entry.path);
