@@ -127,7 +127,9 @@
       });
       const result = await response.json() as { bundle?: unknown; error?: string };
       if (!response.ok || !result.bundle) throw new Error(result.error ?? 'The sync bundle could not be created.');
-      const blob = new Blob([JSON.stringify(result.bundle)], { type: 'application/vnd.maxer.encrypted-sync+json' });
+      const serializedBundle = JSON.stringify(result.bundle);
+      if (!serializedBundle) throw new Error('The encrypted sync bundle could not be serialized.');
+      const blob = new Blob([serializedBundle], { type: 'application/vnd.maxer.encrypted-sync+json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -173,11 +175,14 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ passphrase: syncPassphrase, bundle })
       });
-      const result = await response.json() as { imported?: number; alreadyImported?: boolean; error?: string };
+      const result = await response.json() as {
+        created?: number; updated?: number; deleted?: number; ignored?: number;
+        alreadyImported?: boolean; error?: string;
+      };
       if (!response.ok) throw new Error(result.error ?? 'The sync bundle could not be imported.');
       notice = result.alreadyImported
         ? 'This sync bundle has already been imported; no duplicate profiles were created.'
-        : 'Imported ' + (result.imported ?? 0) + ' personalization profile' + (result.imported === 1 ? '.' : 's.');
+        : 'Sync complete: ' + (result.created ?? 0) + ' created, ' + (result.updated ?? 0) + ' updated, ' + (result.deleted ?? 0) + ' deleted, and ' + (result.ignored ?? 0) + ' unchanged or stale.';
       syncPassphrase = '';
       await refreshProfiles();
     } catch (error) {
