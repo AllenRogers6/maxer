@@ -252,6 +252,14 @@ function safeBundleFile(bundleDirectory, relativePath) {
   const resolved = resolve(bundleDirectory, ...segments);
   const rel = relative(bundleDirectory, resolved);
   if (rel.startsWith('..' + sep) || rel === '..' || isAbsolute(rel)) throw new Error('The workspace bundle path escapes its root.');
+  let parent = bundleDirectory;
+  for (const segment of segments.slice(0, -1)) {
+    parent = join(parent, segment);
+    const info = lstatSync(parent);
+    if (!info.isDirectory() || info.isSymbolicLink()) {
+      throw new Error('Workspace bundle entries cannot pass through symbolic links or non-directories.');
+    }
+  }
   assertRegularFile(resolved, 'Workspace bundle entry');
   return resolved;
 }
@@ -476,8 +484,10 @@ async function importWorkspace(bundlePath) {
   }
   const bundleInfo = lstatSync(bundleDirectory);
   if (!bundleInfo.isDirectory() || bundleInfo.isSymbolicLink()) throw new Error('The workspace transfer must be a regular directory.');
-  assertRegularFile(join(bundleDirectory, 'manifest.json'), 'Workspace transfer manifest');
-  const publicManifest = parsePublicManifest(JSON.parse(readFileSync(join(bundleDirectory, 'manifest.json'), 'utf8')));
+  const manifestPath = join(bundleDirectory, 'manifest.json');
+  assertRegularFile(manifestPath, 'Workspace transfer manifest');
+  if (statSync(manifestPath).size > 64 * 1024) throw new Error('The workspace transfer manifest exceeds the 64 KB limit.');
+  const publicManifest = parsePublicManifest(JSON.parse(readFileSync(manifestPath, 'utf8')));
   validateTargetDirectory(directory);
 
   const targetKeyText = process.env.MAXER_DATABASE_KEY?.trim();
