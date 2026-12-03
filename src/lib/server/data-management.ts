@@ -166,6 +166,10 @@ export interface MaxerDataExport {
 }
 
 const WORKSPACE_DELETION_PREFIX = '.maxer-workspace-delete-';
+function createWorkspaceRecoveryError(error: unknown, recoveryError: unknown, message: string): AggregateError {
+  return new AggregateError([error, recoveryError], message, { cause: error });
+}
+
 const WORKSPACE_DIRECTORY_NAMES = ['plugins', 'resumes'] as const;
 
 type WorkspaceDirectoryName = typeof WORKSPACE_DIRECTORY_NAMES[number];
@@ -262,12 +266,10 @@ function stageWorkspaceDirectories(): StagedWorkspaceDirectories {
     try {
       restoreStagedWorkspaceDirectories(staged);
     } catch (recoveryError) {
-      // AggregateError takes ErrorOptions as its third argument; this rule assumes Error's second argument.
-      // oxlint-disable-next-line eslint(preserve-caught-error)
-      throw new AggregateError(
-        [error, recoveryError],
-        'Workspace storage could not be staged or restored. The staged files were preserved at ' + root + '.',
-        { cause: error }
+      throw createWorkspaceRecoveryError(
+        error,
+        recoveryError,
+        'Workspace storage could not be staged or restored. The staged files were preserved at ' + root + '.'
       );
     }
     throw error;
@@ -397,12 +399,10 @@ export async function deleteWorkspaceData(): Promise<{
     try {
       restoreStagedWorkspaceDirectories(staged);
     } catch (recoveryError) {
-      // AggregateError takes ErrorOptions as its third argument; this rule assumes Error's second argument.
-      // oxlint-disable-next-line eslint(preserve-caught-error)
-      throw new AggregateError(
-        [error, recoveryError],
-        'Workspace deletion failed. Original files remain staged at ' + staged.root + ' for startup recovery.',
-        { cause: error }
+      throw createWorkspaceRecoveryError(
+        error,
+        recoveryError,
+        'Workspace deletion failed. Original files remain staged at ' + staged.root + ' for startup recovery.'
       );
     }
     throw error;
