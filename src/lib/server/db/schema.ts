@@ -773,13 +773,19 @@ export const resumeProfileEntries = sqliteTable('resume_profile_entries', {
   value: text('value').notNull(),
   sourceText: text('source_text').notNull(),
   evidenceHash: text('evidence_hash').notNull(),
+  origin: text('origin').notNull().default('manual'),
+  verificationStatus: text('verification_status').notNull().default('confirmed'),
+  confirmedAt: text('confirmed_at').notNull().default(''),
   updatedAt: text('updated_at').notNull()
 }, (table) => [
+  check('resume_profile_entry_origin_check', sql`${table.origin} in ('resume_import','manual')`),
+  check('resume_profile_entry_verification_check', sql`${table.verificationStatus} in ('confirmed','updated_after_confirmation')`),
   check('resume_profile_entry_section_check', sql`${table.section} in ('experience','skills','education','certifications','projects','volunteer','awards','languages')`),
   check('resume_profile_entry_type_check', sql`${table.entryType} in ('experience','experience_bullet','skill','education','certification','project','volunteer','award','language')`),
   check('resume_profile_entry_hash_check', sql`length(${table.evidenceHash}) = 64`),
   index('resume_profile_entries_section_idx').on(table.profileId, table.section, table.sortOrder),
-  index('resume_profile_entries_group_idx').on(table.groupId, table.sortOrder)
+  index('resume_profile_entries_group_idx').on(table.groupId, table.sortOrder),
+  index('resume_profile_entries_provenance_idx').on(table.profileId, table.origin, table.verificationStatus)
 ]);
 
 export const resumeProfiles = sqliteTable('resume_profiles', {
