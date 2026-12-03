@@ -43,7 +43,7 @@ Per-source health history records separate stages for each completed fetch:
 1. Register an OAuth application with the mailbox provider. Enable authorization-code flow with PKCE, offline access/refresh tokens, and the mailbox scope for the selected protocol. For Google, the tool requests `https://mail.google.com/`. For Microsoft, it requests the protocol-specific Outlook IMAP or POP scope plus `offline_access`.
 2. Add `http://127.0.0.1:8765/oauth/callback` as the redirect URI and place the app's client ID in `MAXER_EMAIL_IMAP_OAUTH_CLIENT_ID` or `MAXER_EMAIL_POP3_OAUTH_CLIENT_ID` in the ignored `.env` file. Client secrets are optional for public/native clients.
 3. Run `npm run authorize:mailbox -- --protocol imap --provider google --email you@example.com` (or `--protocol pop3`, `--provider microsoft`). The tool launches the browser, validates OAuth state, exchanges the authorization code using PKCE, and writes the returned refresh token and mailbox connection settings to `.env` with mode `0600`. It never prints the token.
-4. Restart the Maxer worker. Access tokens are refreshed and cached in memory; provider-rotated refresh tokens are atomically persisted to the configured environment file. Do not commit or share `.env`.
+4. Restart Maxer completely so the server and worker reload the local configuration. Access tokens are refreshed and cached in memory; provider-rotated refresh tokens are atomically persisted to the configured environment file. Do not commit or share `.env`.
 
 The OAuth authorization helper supports Google and Microsoft endpoints. Other OAuth providers can still use the documented environment-based refresh-token configuration, but require their own provider registration and token endpoint.
 
