@@ -391,13 +391,12 @@ function profileRevisionHash(profile: {
   preferences: WorkspaceProfilePreferences;
 }): string {
   const canonicalPreferences = Object.fromEntries(
-    Object.entries(profile.preferences).sort(([left], [right]) => left.localeCompare(right))
+    Object.entries(profile.preferences).sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
   );
   return createHash('sha256').update(JSON.stringify({
     id: profile.id,
     name: profile.name,
     description: profile.description,
-    createdAt: profile.createdAt,
     updatedAt: profile.updatedAt,
     preferences: canonicalPreferences
   })).digest('hex');
