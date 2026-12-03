@@ -5,6 +5,8 @@ description: "Audit, critique, harden, or improve Maxer's web UI with a product-
 
 # Impeccable — Maxer UI quality
 
+> Adapted and modified for Maxer from Impeccable by Paul Bakaus (upstream v4.13.1). See [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE).
+
 Use this skill for frontend audits, interaction reviews, responsive design, design-system consistency, accessibility, UI polish, and resilience. It is not a substitute for backend or security review.
 
 ## Operating modes
