@@ -291,7 +291,7 @@ html[data-ui-mode="simple"] .ui-advanced-only { display: none !important; }
 @media (min-width: 1101px) {
   .global-nav { transition:none; }
   :is(.global-nav.sidebar-collapsed, html[data-sidebar-collapsed="true"] .global-nav) {
-    width:84px;
+    width:76px;
     overflow:visible;
     padding:18px 9px;
   }
