@@ -98,7 +98,7 @@
 
   async function refreshPluginDecorations() {
     const request = ++pluginDecorationRequest;
-    const jobs = data.jobs.filter((job) => !(job.sourceNames ?? '').toLowerCase().includes('himalayas')).map(pluginSafeJob);
+    const jobs = data.jobs.filter((job) => !['himalayas', 'remotive'].some((source) => (job.sourceNames ?? '').toLowerCase().includes(source))).map(pluginSafeJob);
     emitPluginEvent('jobs.loaded', jobs.slice(0, 20));
     const decorated = await Promise.all(jobs.map(async (job) => [job.id, await runPluginHook('jobs.decorate', job)] as const));
     if (request === pluginDecorationRequest) pluginDecorations = Object.fromEntries(decorated);
@@ -1473,6 +1473,8 @@
                     </button>
                     {#if (job.sourceNames ?? '').toLowerCase().includes('himalayas')}
                       <p class="fine-print">Listing source: <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a></p>
+                    {:else if (job.sourceNames ?? '').toLowerCase().includes('remotive')}
+                      <p class="fine-print">Listing source: <a href={job.sourceUrl ?? 'https://remotive.com/remote-jobs'} target="_blank" rel="noopener noreferrer">Remotive</a></p>
                     {/if}
                     <div class="job-select-actions">
                       <button type="button" class="quiet-button icon-only-action" aria-label="Save job" title="Save job" onclick={() => setDisposition(job.id, 'saved')}><Icon iconKey="save" name="bookmark_add" size={17}/></button>
