@@ -9,6 +9,6 @@ export const load: PageServerLoad = ({ locals }) => {
     id,
     label: title + ' · ' + employerName,
     status
-  }));
+  })).slice(0, 100);
   return { contacts: listNetworkingContacts(locals.ownerId), applications };
 };
