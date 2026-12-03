@@ -3,16 +3,16 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const countKeys = ['pausedCount', 'uncertainCount', 'preparedCount', 'submittedCount'];
 const themeDefaults = {
-  accent: '#0D9488',
-  background: '#F4F7F8',
+  accent: '#0A786B',
+  background: '#F3F6F4',
   surface: '#FFFFFF',
-  surfaceMuted: '#EDF3F3',
-  text: '#152428',
-  muted: '#52666A',
-  border: '#D9E4E3'
+  surfaceMuted: '#EDF2EF',
+  text: '#172B25',
+  muted: '#53675F',
+  border: '#D8E2DC'
 };
 const themePresets = {
-  teal: '#0D9488', ocean: '#2563EB', forest: '#23835B', violet: '#7656C8',
+  teal: '#0A786B', ocean: '#2563EB', forest: '#23835B', violet: '#7656C8',
   rose: '#C34F74', cobalt: '#3B5CCC', mint: '#15846B', amber: '#A16207',
   coral: '#C65D42', plum: '#8B5CF6', graphite: '#475569', ruby: '#B93854'
 };
@@ -65,12 +65,19 @@ function ensureContrast(foreground, background, minimum = 4.5) {
   return target;
 }
 
-function ensureContrastOnAll(foreground, backgrounds) {
-  if (backgrounds.every((background) => contrastRatio(foreground, background) >= 4.5)) return foreground;
-  return ['#000000', '#FFFFFF'].toSorted((left, right) =>
+function ensureContrastOnAll(foreground, backgrounds, minimum = 4.5) {
+  if (backgrounds.every((background) => contrastRatio(foreground, background) >= minimum)) return foreground;
+  const candidates = ['#000000', '#FFFFFF'];
+  const [target] = candidates.toSorted((left, right) =>
     Math.min(...backgrounds.map((background) => contrastRatio(right, background))) -
     Math.min(...backgrounds.map((background) => contrastRatio(left, background)))
-  )[0];
+  );
+  if (!target) return '#000000';
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = mixHex(foreground, target, step / 20);
+    if (backgrounds.every((background) => contrastRatio(candidate, background) >= minimum)) return candidate;
+  }
+  return target;
 }
 
 function resolveTheme() {
@@ -94,16 +101,17 @@ function resolveTheme() {
     : {
         ...themeDefaults,
         accent: themePresets[preset],
-        background: dark ? '#10191D' : '#F4F7F8',
-        surface: dark ? '#182428' : '#FFFFFF',
-        surfaceMuted: dark ? '#202F34' : '#EDF3F3',
-        text: dark ? '#EAF2F2' : '#152428',
-        muted: dark ? '#B1C1C3' : '#52666A',
-        border: dark ? '#33454A' : '#D9E4E3'
+        background: dark ? '#13191E' : '#F3F6F4',
+        surface: dark ? '#1C252C' : '#FFFFFF',
+        surfaceMuted: dark ? '#25313A' : '#EDF2EF',
+        text: dark ? '#E7EDF2' : '#172B25',
+        muted: dark ? '#ABB8C3' : '#53675F',
+        border: dark ? '#34424D' : '#D8E2DC'
       };
   const surfaces = [selected.background, selected.surface, selected.surfaceMuted];
   const text = ensureContrastOnAll(selected.text, surfaces);
   const muted = ensureContrastOnAll(selected.muted, surfaces);
+  const border = ensureContrastOnAll(selected.border, surfaces, 3);
   const accentSoft = mixHex(selected.surface, selected.accent, 0.12);
   const accentStrong = ensureContrast(selected.accent, accentSoft);
   const accentForeground = ensureContrast('#FFFFFF', selected.accent);
@@ -127,8 +135,8 @@ function resolveTheme() {
       '--mx-surface-elevated': selected.surface,
       '--mx-text': text,
       '--mx-muted': muted,
-      '--mx-border': selected.border,
-      '--mx-border-strong': 'color-mix(in srgb, ' + selected.border + ' 68%, ' + selected.text + ')',
+      '--mx-border': border,
+      '--mx-border-strong': 'color-mix(in srgb, ' + border + ' 68%, ' + text + ')',
       '--mx-focus': ensureContrast(selected.accent, selected.surface, 3),
       '--mx-success': success,
       '--mx-success-foreground': successForeground,
@@ -144,7 +152,7 @@ function resolveTheme() {
       '--mx-shadow': dark ? '0 16px 48px rgb(0 0 0 / 30%)' : '0 12px 36px rgb(21 55 51 / 8%)',
       '--mx-shadow-soft': dark ? '0 6px 22px rgb(0 0 0 / 22%)' : '0 6px 22px rgb(21 55 51 / 5%)',
       '--mx-shadow-popover': dark ? '0 20px 60px rgb(0 0 0 / 42%)' : '0 18px 48px rgb(21 55 51 / 16%)',
-      '--mx-gradient-surface': 'linear-gradient(120deg, ' + selected.surface + ', ' + selected.surfaceMuted + ')'
+      '--mx-gradient-surface': selected.surfaceMuted
     }
   };
 }
