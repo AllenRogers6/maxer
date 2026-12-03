@@ -2876,7 +2876,8 @@ export function removeManagedLocalAiFiles(): void {
     if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
     rootExists = false;
   }
-  if (rootExists) for (const directoryName of ['models', 'runtime']) {
+  if (rootExists) {
+    for (const directoryName of ['models', 'runtime']) {
     const target = join(root, directoryName);
     try {
       const info = lstatSync(target);
@@ -2886,6 +2887,7 @@ export function removeManagedLocalAiFiles(): void {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') continue;
       throw error;
     }
+  }
   }
   const managedRuntime = join(root, 'runtime');
   const runtimePath = settings.runtimePath ? resolvePath(settings.runtimePath) : '';
