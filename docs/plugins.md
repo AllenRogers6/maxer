@@ -7,6 +7,22 @@ Maxer supports two plugin forms:
 
 Plugins are local to the current Maxer workspace. There is no marketplace or remote code auto-update. Every new plugin starts disabled. Code plugins must declare at least one permission before they can be saved.
 
+## Built-in starter gallery
+
+Open **More → Plugins → Starter gallery** to install one of the local starter projects:
+
+| Starter | Form | What it demonstrates |
+|---|---|---|
+| Entry-level Role Finder | Rule pack | Match and exclusion terms, a bounded score adjustment, and a result badge |
+| Apprenticeship and Training Finder | Rule pack | Training-pathway and apprenticeship matching |
+| Work Arrangement Badges | JavaScript | A read-only job decoration hook |
+| Application Pipeline Overview | JavaScript | A custom page using the limited application summary API |
+
+Starters are shipped with Maxer; installing one does not download executable code. Every installed starter is disabled by default. Review its rules or source code and permissions in Plugin Manager before enabling it. JavaScript starters require explicit capability grants and remain subject to the same iframe restrictions as user-authored plugins.
+
+The gallery is a set of examples, not a remote marketplace. It does not install external packages, run dependency installers, or silently update plugin code. Export a reviewed package to share it with another Maxer workspace.
+
+
 ## Downloadable packages
 
 A downloadable plugin is a ZIP archive with the `.maxer-plugin` extension. The archive root contains:
