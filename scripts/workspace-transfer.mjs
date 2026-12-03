@@ -189,7 +189,7 @@ function isSafeWorkspaceSegment(segment) {
 function relativeWorkspacePath(fullPath, root) {
   const rel = relative(root, fullPath).split(sep).join('/');
   const segments = rel.split('/');
-  if (!rel || rel.startsWith('/') || rel.includes('\\') ||
+  if (!rel || rel.length > 512 || rel.startsWith('/') || rel.includes('\\') ||
       segments.some((part) => !isSafeWorkspaceSegment(part)) ||
       !WORKSPACE_ROOTS.includes(segments[0])) {
     throw new Error('A workspace file has an unsafe relative path.');
