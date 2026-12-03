@@ -43,6 +43,8 @@ const disclosure = readFileSync(new URL('../components/ui/DisclosureSection.svel
 const resumeBuilderPage = readFileSync(new URL('../../routes/resume-builder/+page.svelte', import.meta.url), 'utf8');
 const coverLettersPage = readFileSync(new URL('../../routes/cover-letters/[jobId]/+page.svelte', import.meta.url), 'utf8');
 const diagnosticsPage = readFileSync(new URL('../../routes/diagnostics/+page.svelte', import.meta.url), 'utf8');
+const diagnosticsServer = readFileSync(new URL('../../routes/diagnostics/+page.server.ts', import.meta.url), 'utf8');
+const workspaceStyles = readFileSync(new URL('../../routes/workspace-redesign.css', import.meta.url), 'utf8');
 const extensionPage = readFileSync(new URL('../../routes/extension/+page.svelte', import.meta.url), 'utf8');
 const needsYouPage = readFileSync(new URL('../../routes/needs-you/+page.svelte', import.meta.url), 'utf8');
 const tailorPage = readFileSync(new URL('../../routes/tailor/[jobId]/+page.svelte', import.meta.url), 'utf8');
@@ -528,6 +530,23 @@ describe('application UI consistency', () => {
     expect(isNavigationItemActive('/application-sessions', PRIMARY_NAVIGATION.find((item) => item.id === 'applications')!)).toBe(false);
     expect(hasActiveNavigationItem('/application-sessions')).toBe(true);
     expect(layout).toContain('navMoreOpen = false;');
+  });
+
+  it('shows measured diagnostics health without claiming unmeasured platform state', () => {
+    expect(diagnosticsPage).toContain('Application health');
+    expect(diagnosticsPage).toContain('data.health.database.detail');
+    expect(diagnosticsPage).toContain('data.health.worker.detail');
+    expect(diagnosticsPage).toContain('data.health.sources.lastSuccessAt');
+    expect(diagnosticsPage).toContain('data.health.localAi.detail');
+    expect(diagnosticsPage).toContain('data.health.browser.detail');
+    expect(diagnosticsPage).toContain('data.health.backups.detail');
+    expect(diagnosticsServer).toContain("sqlite.pragma('quick_check(1)'");
+    expect(diagnosticsServer).toContain('getSearchSchedule()');
+    expect(diagnosticsServer).toContain('statfsSync(getDataDirectory())');
+    expect(diagnosticsServer).toContain('This does not run an inference health check.');
+    expect(diagnosticsServer).toContain('historical status, not a live connectivity probe.');
+    expect(workspaceStyles).toContain('#main-content .diagnostic-health-list');
+    expect(workspaceStyles).toContain('#main-content .diagnostic-health-item');
   });
 
   it('keeps shared status and form assistance text readable', () => {
