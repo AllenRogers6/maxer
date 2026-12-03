@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, scrypt as scryptCallback } from 'node:crypto';
 import Database from 'better-sqlite3';
 import {
-  chmodSync, closeSync, createReadStream as unusedCreateReadStream, existsSync, lstatSync, mkdirSync,
-  openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync
+  chmodSync, closeSync, existsSync, lstatSync, mkdirSync,
+  openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync
 } from 'node:fs';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -42,23 +42,13 @@ function hasPlaintextSqliteHeader(path) {
   const descriptor = openSync(path, 'r');
   try {
     const header = Buffer.alloc(SQL_HEADER.length);
-    const count = readFileSync(descriptor, header, 0, header.length, 0);
+    const count = readSync(descriptor, header, 0, header.length, 0);
     return count === header.length && header.equals(SQL_HEADER);
   } finally {
     closeSync(descriptor);
   }
 }
 
-function readBufferHeader(path) {
-  const descriptor = openSync(path, 'r');
-  try {
-    const header = Buffer.alloc(SQL_HEADER.length);
-    const count = readFileSync(descriptor, header, 0, header.length, 0);
-    return count === header.length && header.equals(SQL_HEADER);
-  } finally {
-    closeSync(descriptor);
-  }
-}
 
 function validatePassphrase(passphrase) {
   if (typeof passphrase !== 'string' || passphrase.trim().length < 12 || passphrase.length > MAX_PASSPHRASE) {
@@ -270,6 +260,7 @@ function writeEncryptionMode(directory) {
   const path = join(directory, 'database-encryption.json');
   const temporary = path + '.' + randomUUID() + '.tmp';
   writeSecureJson(temporary, { enabled: true, updatedAt: new Date().toISOString() });
+  if (exists(path)) rmSync(path, { force: true });
   renameSync(temporary, path);
   try { chmodSync(path, 0o600); } catch {}
 }
@@ -300,6 +291,9 @@ function parsePublicManifest(value) {
       !/^[A-Za-z0-9_-]{16}$/.test(item.index.nonce ?? '') ||
       !/^[A-Za-z0-9_-]{22}$/.test(item.index.tag ?? '')) {
     throw new Error('The selected folder contains an unsupported or malformed Maxer workspace transfer.');
+  }
+  if (item.fileCount !== undefined && (!Number.isSafeInteger(item.fileCount) || item.fileCount < 0 || item.fileCount > MAX_FILE_COUNT)) {
+    throw new Error('The workspace transfer file count is invalid.');
   }
   return item;
 }
@@ -471,9 +465,12 @@ async function exportWorkspace(target) {
 async function importWorkspace(bundlePath) {
   const directory = dataDirectory();
   const bundleDirectory = resolve(bundlePath);
-  if (bundleDirectory === directory || relative(directory, bundleDirectory).startsWith('..' + sep)) {
+  const bundleRelative = relative(directory, bundleDirectory);
+  if (bundleRelative === '' || (bundleRelative !== '..' && !bundleRelative.startsWith('..' + sep) && !isAbsolute(bundleRelative))) {
     throw new Error('Choose a transfer folder outside the destination Maxer data directory.');
   }
+  const bundleInfo = lstatSync(bundleDirectory);
+  if (!bundleInfo.isDirectory() || bundleInfo.isSymbolicLink()) throw new Error('The workspace transfer must be a regular directory.');
   assertRegularFile(join(bundleDirectory, 'manifest.json'), 'Workspace transfer manifest');
   const publicManifest = parsePublicManifest(JSON.parse(readFileSync(join(bundleDirectory, 'manifest.json'), 'utf8')));
   validateTargetDirectory(directory);
@@ -502,6 +499,9 @@ async function importWorkspace(bundlePath) {
     );
     const index = parseIndex(indexPlaintext);
     indexPlaintext.fill(0);
+    if (publicManifest.fileCount !== undefined && publicManifest.fileCount !== index.files.length) {
+      throw new Error('The workspace transfer file count does not match its encrypted index.');
+    }
     const snapshotKey = Buffer.from(index.databaseKey, 'hex');
 
     const encryptedDatabase = safeBundleFile(bundleDirectory, 'database.bin');
