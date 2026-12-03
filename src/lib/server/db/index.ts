@@ -122,7 +122,7 @@ function pruneMigrationBackups(directory: string, maximum = 10): void {
 function applyMigrations(client: Database.Database, pending: string[]): void {
   for (const name of pending) {
     const migration = readFileSync(resolve(process.cwd(), 'drizzle', name), 'utf8');
-    if (name === '0015_expand_source_kinds.sql' || name === '0019_public_page_sources.sql' || name === '0033_expand_public_ats_source_kinds.sql' || name === '0045_expand_verified_ats_source_kinds.sql' || name === '0046_add_workday_source_kind.sql' || name === '0047_expand_workable_personio_source_kinds.sql' || name === '0050_careeronestop_government_jobs.sql' || name === '0054_jooble_source_kind.sql' || name === '0056_enterprise_ats_sharding_policy_expiry.sql' || name === '0090_auto_apply_custom_employer_pages.sql' || name === '0101_expand_browser_assistance_adapter_registry.sql' || name === '0132_himalayas_source_kind.sql') {
+    if (name === '0015_expand_source_kinds.sql' || name === '0019_public_page_sources.sql' || name === '0033_expand_public_ats_source_kinds.sql' || name === '0045_expand_verified_ats_source_kinds.sql' || name === '0046_add_workday_source_kind.sql' || name === '0047_expand_workable_personio_source_kinds.sql' || name === '0050_careeronestop_government_jobs.sql' || name === '0054_jooble_source_kind.sql' || name === '0056_enterprise_ats_sharding_policy_expiry.sql' || name === '0090_auto_apply_custom_employer_pages.sql' || name === '0101_expand_browser_assistance_adapter_registry.sql' || name === '0132_himalayas_source_kind.sql' || name === '0145_remotive_source_kind.sql') {
       client.pragma('foreign_keys = OFF');
       try {
         client.exec('BEGIN IMMEDIATE');
