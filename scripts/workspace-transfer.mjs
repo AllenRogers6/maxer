@@ -369,8 +369,10 @@ async function exportWorkspace(target) {
     if (sourceKey) configureDatabase(source, sourceKey);
     source.pragma('busy_timeout = 10000');
     source.pragma('foreign_keys = ON');
-    const checkpoint = source.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number }>;
-    if (checkpoint.some((result) => result.busy !== 0)) throw new Error('The source workspace database is busy. Close other Maxer processes and retry.');
+    const checkpoint = source.pragma('wal_checkpoint(TRUNCATE)');
+    if (Array.isArray(checkpoint) && checkpoint.some((result) => result.busy !== 0)) {
+      throw new Error('The source workspace database is busy. Close other Maxer processes and retry.');
+    }
     const integrity = source.pragma('integrity_check', { simple: true });
     if (integrity !== 'ok') throw new Error('The source workspace database failed its integrity check.');
     const escaped = snapshotPath.replaceAll("'", "''");
