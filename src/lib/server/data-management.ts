@@ -90,6 +90,8 @@ const DELETE_TABLES = [
   'progress_events',
   'notifications',
   'search_presets',
+  'workspace_personalization_profiles',
+  'workspace_sync_imports',
   'search_activity',
   'application_submission_email_evidence',
   'application_submission_documents',
