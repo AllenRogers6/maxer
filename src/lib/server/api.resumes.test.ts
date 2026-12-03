@@ -8,7 +8,7 @@ import { POST as extractResume, PUT as confirmProfile } from '../../routes/api/r
 import { getDatabase } from './db/index.js';
 import { deleteWorkspaceData } from './data-management.js';
 import { GET as getManualProfile, PUT as updateManualProfile } from '../../routes/api/profile/+server.js';
-import { getConfirmedResumeProfile, listResumeDocuments, MAX_RESUME_BYTES, updateConfirmedResumeProfile } from './resumes.js';
+import { confirmResumeProfile, getConfirmedResumeProfile, listResumeDocuments, MAX_RESUME_BYTES, updateConfirmedResumeProfile } from './resumes.js';
 import type { ExtractedResumeProfile } from './resume-parsing.js';
 
 const previousDataDirectory = process.env.MAXER_DATA_DIR;
@@ -363,6 +363,17 @@ describe('private resume document API', () => {
       origin: 'manual',
       verificationStatus: 'confirmed'
     });
+
+    confirmResumeProfile(uploadBody.resume.id, profile as ExtractedResumeProfile);
+    const reimportedEvidence = getDatabase().sqlite.prepare(
+      'SELECT source_resume_id AS sourceResumeId, origin, verification_status AS verificationStatus FROM resume_profile_entries'
+    ).all() as Array<{ sourceResumeId: string | null; origin: string; verificationStatus: string }>;
+    expect(reimportedEvidence.length).toBeGreaterThan(0);
+    expect(reimportedEvidence.every((entry) =>
+      entry.sourceResumeId === uploadBody.resume.id &&
+      entry.origin === 'resume_import' &&
+      entry.verificationStatus === 'confirmed'
+    )).toBe(true);
   }, 15000);
 
   it('extracts DOCX text without parsing or executing document markup', async () => {
