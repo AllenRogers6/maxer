@@ -606,8 +606,11 @@ if (databaseRequest && workspaceRequest) {
   throw new Error('Choose one database or workspace maintenance command at a time.');
 }
 const maintenanceRequest = databaseRequest ?? workspaceRequest;
-const gotLock = maintenanceRequest || cliMode ? true : app.requestSingleInstanceLock();
+const gotLock = cliMode ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
+  if (maintenanceRequest) {
+    process.stderr.write('Close the running Maxer window before starting a database or workspace transfer.\\n');
+  }
   app.quit();
 } else {
   if (!cliMode) {
