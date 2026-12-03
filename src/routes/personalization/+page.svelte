@@ -222,7 +222,7 @@
 </svelte:head>
 
 <main class="content standalone personalization-page">
-  <PageHeader title="Personalization" description="Save different job-search strategies and recommendation priorities as profiles. Switch between them without rebuilding your settings each time.">
+  <PageHeader title="Personalization" description="Save different job-search strategies, recommendation priorities, and market-data preferences as profiles. Switch between them without rebuilding your settings each time.">
     <svelte:fragment slot="actions">
       <a class="secondary" href="/preferences">Settings</a>
       <a class="quiet-button" href="/">Back to jobs</a>
