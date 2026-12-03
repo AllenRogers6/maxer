@@ -4,6 +4,7 @@ import { getDataDirectory, getDatabase } from '#lib/server/db/index.js';
 import { getLocalAiRuntimePath } from '#lib/server/local-ai.js';
 import { getDiagnosticSummary, listDiagnosticEvents } from '#lib/server/diagnostics.js';
 import { getSearchSchedule } from '#lib/server/scheduler.js';
+import { getLatestDatabaseBackupStatus } from '#lib/server/backup-status.js';
 import type { PageServerLoad } from './$types.js';
 
 type HealthState = 'healthy' | 'warning' | 'inactive' | 'unknown';
@@ -15,7 +16,7 @@ function loadHealth() {
     sources: { state: 'unknown' as HealthState, detail: 'Source health is unavailable.', enabled: 0, total: 0, failing: 0, lastSuccessAt: null as string | null },
     localAi: { state: 'unknown' as HealthState, detail: 'Local AI runtime status is unavailable.' },
     browser: { state: 'inactive' as HealthState, detail: 'Browser runtime starts on demand; readiness is verified when a session opens.', activeSessions: 0, profiles: 0 },
-    backups: { state: 'inactive' as HealthState, detail: 'Backups are user-triggered and saved to an external destination. Maxer does not inventory those files.' },
+    backups: getLatestDatabaseBackupStatus(),
     disk: { state: 'unknown' as HealthState, detail: 'Free disk space is unavailable.', availableBytes: null as number | null }
   };
 
