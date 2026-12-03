@@ -100,9 +100,12 @@ describe('workspace personalization profiles', () => {
   });
 
   it('preserves a user configuration with every match signal disabled', () => {
+    const currentPreferences = getSearchPreferences();
+    const matchScoringSignals = currentPreferences.matchScoringSignals ?? [];
+    expect(matchScoringSignals.length).toBeGreaterThan(0);
     updateSearchPreferences({
-      ...getSearchPreferences(),
-      matchScoringSignals: getSearchPreferences().matchScoringSignals.map((signal) => ({
+      ...currentPreferences,
+      matchScoringSignals: matchScoringSignals.map((signal) => ({
         ...signal,
         enabled: false,
         weight: 0
