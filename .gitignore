@@ -50,3 +50,9 @@ reports/
 # Generated release metadata
 SBOM.cdx.json
 SBOM.cdx.json.tmp
+
+# Downloaded Playwright browser runtimes
+.playwright-browsers/
+
+# Downloaded Playwright browser runtimes
+.playwright-browsers/
