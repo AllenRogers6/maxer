@@ -94,6 +94,7 @@ The new API routes are:
 - `GET /api/resume-tailorings/:id/ats-lint?template=ats|modern|compact|executive`
 - `GET /api/resume-tailorings/:id/evidence-graph` and `?format=csv`
 - `GET /api/profile/skill-confirmations`, `POST /api/profile/skill-confirmations`
+- `GET /api/profile/skill-evidence`, `PUT /api/profile/skill-evidence` to save a self-assessed proficiency level and link a skill to exact confirmed experience bullets or project records
 - `GET /api/resume-snippets`, `POST /api/resume-snippets`
 - `PATCH /api/resume-snippets/:id` to confirm a reviewed source diff
 - `POST /api/resume-snippets/:id/reuse`
@@ -117,6 +118,6 @@ Both studios use `POST /api/resume-builder/documents`. A new document is created
 
 Manual profile confirmation uses `PUT /api/profile`; the API reads the committed profile back before reporting that it persisted. `GET /api/profile` returns the current confirmed profile for verification.
 
-The local profile editor presents work history as separate positions with job title, employer, dates, current-role state, and responsibilities/accomplishments. Users can add, remove, and reorder positions; the existing profile text field and normalized evidence records remain the persistence contract. The Resumes page also exposes the structured skill, qualification, project, and experience-bullet evidence used by matching, with source text and a short evidence fingerprint. This is a source-evidence view, not a claim that every item has an externally verified origin.
+The local profile editor presents work history as separate positions with job title, employer, dates, current-role state, and responsibilities/accomplishments. Users can add, remove, and reorder positions; the existing profile text field and normalized evidence records remain the persistence contract. The Resumes page also exposes the structured skill, qualification, project, and experience-bullet evidence used by matching, with source text and a short evidence fingerprint. This is a source-evidence view, not a claim that every item has an externally verified origin. Skill records can also carry a user-confirmed self-assessed proficiency level (foundational, working, proficient, or advanced) and direct links to the specific experience bullets or project records the user identifies as support. These links are preserved when unrelated profile fields change, but are cleared when the source evidence changes or a new resume is imported so the relationship must be reviewed again. A self-assessed level and user-selected source link are not an independent proficiency test, credential check, or employer verification.
 
 Run `npm run test:resume-quality` for the multi-role tailoring and profile work-history regression tests plus the existing AI factual-integrity and tailoring API tests. The benchmark covers five representative job families. The human review rubric is documented in [resume tailoring quality evaluation](resume-tailoring-quality-evaluation.md); factual test success alone does not measure whether prose sounds natural or whether a human recruiter finds it persuasive.
