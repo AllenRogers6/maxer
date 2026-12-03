@@ -80,6 +80,26 @@ describe('workspace personalization profiles', () => {
     });
   });
 
+  it('preserves empty and legacy search preference values in saved profiles', () => {
+    updateSearchPreferences({
+      ...getSearchPreferences(),
+      locationLabel: '',
+      employmentTypes: [],
+      targetTitles: Array.from({ length: 20 }, (_, index) => 'Legacy target ' + index),
+      preferredIndustries: ['legacy-industry'],
+      preferredShifts: ['rotating-shift']
+    });
+    const created = createWorkspacePersonalizationProfile({ name: 'Legacy-compatible profile' });
+    const saved = listWorkspaceProfileSyncItems().find((item) => item.id === created.id);
+    expect(saved?.preferences).toMatchObject({
+      locationLabel: '',
+      employmentTypes: [],
+      targetTitles: Array.from({ length: 20 }, (_, index) => 'Legacy target ' + index),
+      preferredIndustries: ['legacy-industry'],
+      preferredShifts: ['rotating-shift']
+    });
+  });
+
   it('updates and deletes profiles without changing current settings', () => {
     const created = createWorkspacePersonalizationProfile({ name: 'Initial profile' });
     updateSearchPreferences({
