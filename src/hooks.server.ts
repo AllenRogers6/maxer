@@ -4,11 +4,19 @@ import { randomUUID } from 'node:crypto';
 import { installProcessDiagnostics, recordDiagnostic, recordException } from '#lib/server/diagnostics.js';
 import { getSessionOwner, sessionCookieName } from '#lib/server/auth.js';
 import { isAllowedBrowserExtensionOrigin, isAllowedLocalMutationOrigin } from '#lib/server/request-origin.js';
+import { recoverPendingWorkspaceDeletion } from '#lib/server/data-management.js';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 installProcessDiagnostics('web');
+
+let workspaceDeletionRecovered = false;
+function ensureWorkspaceDeletionRecovered(): void {
+  if (workspaceDeletionRecovered) return;
+  recoverPendingWorkspaceDeletion();
+  workspaceDeletionRecovered = true;
+}
 
 function reportServerException(
   exception: unknown,
@@ -31,6 +39,7 @@ function reportServerException(
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
+  ensureWorkspaceDeletionRecovered();
   const requestId = randomUUID();
   const startedAt = performance.now();
   event.locals.requestId = requestId;
