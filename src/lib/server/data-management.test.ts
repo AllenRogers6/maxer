@@ -6,7 +6,7 @@ import { createOwner, ownerExists } from './auth.js';
 import { getDatabase } from './db/index.js';
 import { clusterSourceKey } from './cluster.js';
 import { addManualJob, addSource, createApplication, updateApplication } from './jobs.js';
-import { deleteWorkspaceData, exportWorkspaceData } from './data-management.js';
+import { deleteWorkspaceData, exportWorkspaceData, recoverPendingWorkspaceDeletion } from './data-management.js';
 import { saveResumeDocument } from './resumes.js';
 import { addCustomBoard } from './custom-boards.js';
 import { addCustomFeed, recordCustomFeedCheck } from './custom-feeds.js';
@@ -356,6 +356,79 @@ describe('workspace data management', () => {
     expect(sourceTombstones.map((item) => item.sourceKey)).toEqual(
       expect.arrayContaining([sourceKey, feedKey])
     );
+  });
+
+  it('restores resume and plugin files when the workspace deletion transaction rolls back', async () => {
+    seedWorkspace();
+    const pluginDirectory = join(testDirectory!, 'plugins', '123e4567-e89b-12d3-a456-426614174010');
+    mkdirSync(pluginDirectory, { recursive: true });
+    const pluginFile = join(pluginDirectory, 'plugin.js');
+    writeFileSync(pluginFile, 'Maxer.on("jobs.decorate", () => ({}));');
+
+    const client = getDatabase().sqlite;
+    const resume = client.prepare('SELECT storage_key AS storageKey FROM resume_documents LIMIT 1').get() as { storageKey: string };
+    const resumeFile = join(testDirectory!, 'resumes', resume.storageKey);
+    expect(existsSync(resumeFile)).toBe(true);
+
+    client.exec(`
+      CREATE TRIGGER reject_workspace_resume_delete
+      BEFORE DELETE ON resume_documents
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated workspace deletion failure');
+      END;
+    `);
+    try {
+      await expect(deleteWorkspaceData()).rejects.toThrow(/simulated workspace deletion failure/i);
+    } finally {
+      client.exec('DROP TRIGGER IF EXISTS reject_workspace_resume_delete');
+    }
+
+    expect(existsSync(pluginFile)).toBe(true);
+    expect(existsSync(resumeFile)).toBe(true);
+    expect(client.prepare('SELECT COUNT(*) AS count FROM resume_documents').get()).toMatchObject({ count: 1 });
+    expect(client.prepare('SELECT COUNT(*) AS count FROM owners').get()).toMatchObject({ count: 1 });
+  });
+
+  it('restores an uncommitted workspace deletion stage on startup recovery', () => {
+    const id = '123e4567-e89b-12d3-a456-426614174011';
+    const stage = join(testDirectory!, '.maxer-workspace-delete-' + id);
+    const stagedPlugins = join(stage, 'plugins');
+    mkdirSync(stagedPlugins, { recursive: true });
+    writeFileSync(join(stage, 'intent.json'), JSON.stringify({
+      version: 1,
+      id,
+      directories: ['plugins', 'resumes']
+    }));
+    writeFileSync(join(stagedPlugins, 'plugin.js'), 'restore this package');
+
+    recoverPendingWorkspaceDeletion();
+
+    expect(existsSync(join(testDirectory!, 'plugins', 'plugin.js'))).toBe(true);
+    expect(existsSync(stage)).toBe(false);
+  });
+
+  it('finishes cleanup for a committed workspace deletion stage on startup recovery', () => {
+    const id = '123e4567-e89b-12d3-a456-426614174012';
+    const stage = join(testDirectory!, '.maxer-workspace-delete-' + id);
+    const stagedPlugins = join(stage, 'plugins');
+    mkdirSync(stagedPlugins, { recursive: true });
+    writeFileSync(join(stage, 'intent.json'), JSON.stringify({
+      version: 1,
+      id,
+      directories: ['plugins', 'resumes']
+    }));
+    writeFileSync(join(stagedPlugins, 'plugin.js'), 'delete this package');
+    getDatabase().sqlite.prepare(
+      'INSERT INTO workspace_deletion_intents (id, created_at) VALUES (?, ?)'
+    ).run(id, new Date().toISOString());
+
+    recoverPendingWorkspaceDeletion();
+
+    expect(existsSync(stage)).toBe(false);
+    expect(existsSync(join(testDirectory!, 'plugins'))).toBe(false);
+    expect(getDatabase().sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM workspace_deletion_intents WHERE id = ?'
+    ).get(id)).toMatchObject({ count: 0 });
   });
 
   it('permanently removes workspace and vault data and permits a fresh owner setup', async () => {
