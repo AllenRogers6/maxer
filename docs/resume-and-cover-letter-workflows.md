@@ -14,6 +14,14 @@ Coverage is recalculated whenever a tailored resume is saved or restored. Each t
 
 Standard and extreme tailoring reorder confirmed skills and relevant experience bullets without moving bullets between roles. Complete project, volunteer, and award records are also ranked against the parsed job requirements and may move higher as intact records; their titles, dates, links, and descriptions are not rewritten. All moved skills, bullets, and records share one change budget capped at 20% in standard mode and 30% in extreme mode. Tailoring and cover-letter evidence maps include stable structured-entry identifiers so each selected requirement can be traced to its source role, bullet, skill, or profile record. The summary is preserved rather than appending a fixed keyword sentence.
 
+## Profile evidence and provenance
+
+The confirmed professional profile is the source of truth; tailored resumes and cover letters remain separate documents. Structured profile facts are stored individually so matching and tailoring can cite a role, experience bullet, skill, qualification, project, volunteer record, award, or language entry.
+
+Each structured fact records its origin (**Imported from a resume** or **Added manually**), its verification state (**Confirmed** or **Edited after initial confirmation**), and the current confirmation timestamp. An imported fact retains the source document relationship where the original resume is still retained. If the source document is deleted, the fact remains identified as imported, but the document name is unavailable. New facts added after an imported profile is confirmed are marked as manual.
+
+Resume extraction is an unconfirmed draft. It does not create or update the confirmed profile until the user edits, reviews, and explicitly confirms the details. A later profile edit retains the origin of unchanged facts; changed facts are marked as edited after confirmation and their new confirmed timestamp is recorded. Newly added facts are marked as manual. This provenance describes how the fact entered the profile; it is not independent verification of the claim's truth.
+
 ## Standalone tailoring workspace
 
 Open **Tailor a resume** from Documents or navigate to `/tailor`. The workspace lists saved jobs and jobs in the application history, so a job-specific draft can be created without starting from the job-card action. Each draft is created from the confirmed profile and a saved snapshot of the selected job. The original confirmed profile remains unchanged.
