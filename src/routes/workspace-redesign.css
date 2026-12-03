@@ -508,8 +508,7 @@ main.content.standalone { padding-top: 32px; }
   display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border);
 }
 #main-content .source-card-grid > .source-card {
-  display: grid; grid-template-columns: minmax(0,1fr) minmax(280px,.8fr); gap: 16px;
-  padding: 16px 12px; border: 0; border-bottom: 1px solid var(--mx-border);
+  display: block; padding: 16px 12px; border: 0; border-bottom: 1px solid var(--mx-border);
   border-radius: 0; background: transparent; box-shadow: none;
 }
 #main-content .source-card-grid > .source-card:hover { background: var(--mx-surface-muted); transform: none; }
@@ -589,7 +588,6 @@ main.content.standalone { padding-top: 32px; }
 #main-content .reminder-panel { border-radius: 10px; box-shadow: none; }
 
 @media (max-width: 900px) {
-  #main-content .source-card-grid > .source-card { grid-template-columns: minmax(0,1fr); }
   #main-content .decision-workspace { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 760px) {
