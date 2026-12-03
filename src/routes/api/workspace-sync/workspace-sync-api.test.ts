@@ -31,6 +31,8 @@ afterEach(() => {
   const client = getDatabase().sqlite;
   client.prepare('DELETE FROM workspace_personalization_profiles').run();
   client.prepare('DELETE FROM workspace_sync_imports').run();
+  client.prepare('DELETE FROM workspace_sync_profile_deletions').run();
+  client.prepare('DELETE FROM preferences').run();
 });
 
 afterAll(() => {
@@ -47,19 +49,26 @@ describe('encrypted workspace sync API', () => {
   });
 
   it('exports and imports an encrypted personalization bundle', async () => {
-    createWorkspacePersonalizationProfile({ name: 'Remote engineering' });
+    const profile = createWorkspacePersonalizationProfile({ name: 'Remote engineering' });
     const exported = await exportSync(event(1, { passphrase: 'strong enough passphrase' }));
     expect(exported.status).toBe(200);
     const bundle = (await exported.json()).bundle;
     expect(bundle).toMatchObject({ format: 'maxer-encrypted-sync', version: 1 });
     expect(JSON.stringify(bundle)).not.toContain('Remote engineering');
 
+    getDatabase().sqlite.prepare('DELETE FROM workspace_personalization_profiles WHERE id = ?').run(profile.id);
     const imported = await importSync(event(1, { passphrase: 'strong enough passphrase', bundle }));
     expect(imported.status).toBe(200);
-    expect(await imported.json()).toMatchObject({ ok: true, imported: 1, alreadyImported: false });
-    expect(listWorkspacePersonalizationProfiles()).toHaveLength(2);
+    expect(await imported.json()).toMatchObject({
+      ok: true, created: 1, updated: 0, deleted: 0, ignored: 0, alreadyImported: false
+    });
+    expect(listWorkspacePersonalizationProfiles()).toHaveLength(1);
+    expect(listWorkspacePersonalizationProfiles()[0]?.id).toBe(profile.id);
+
     const repeated = await importSync(event(1, { passphrase: 'strong enough passphrase', bundle }));
-    expect(await repeated.json()).toMatchObject({ ok: true, imported: 0, alreadyImported: true });
+    expect(await repeated.json()).toMatchObject({
+      ok: true, created: 0, updated: 0, deleted: 0, ignored: 0, alreadyImported: true
+    });
   });
 
   it('rejects weak passphrases and corrupted sync files', async () => {
