@@ -15,7 +15,7 @@ import { createVault, encryptVaultArtifact, saveVaultCredential } from './vault.
 import { saveCredentialProviderLink } from './credential-providers.js';
 import { createApplicationSession } from './application-automation.js';
 import { syncStructuredResumeProfile } from './structured-resume.js';
-import { createWorkspacePersonalizationProfile } from './workspace-personalization.js';
+import { createWorkspacePersonalizationProfile, deleteWorkspacePersonalizationProfile } from './workspace-personalization.js';
 
 const originalDataDirectory = process.env.MAXER_DATA_DIR;
 const originalClusterNodeId = process.env.MAXER_CLUSTER_NODE_ID;
@@ -196,6 +196,8 @@ describe('workspace data management', () => {
       'INSERT INTO application_answer_library (question_key, ciphertext, reviewed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
     ).run(reusableQuestionKey, reusableAnswerCiphertext, timestamp, timestamp, timestamp);
     createWorkspacePersonalizationProfile({ name: 'Local support roles', description: 'Saved search strategy.' });
+    const deletedProfile = createWorkspacePersonalizationProfile({ name: 'Deleted sync profile' });
+    expect(deleteWorkspacePersonalizationProfile(deletedProfile.id)).toBe(true);
     const result = exportWorkspaceData();
 
     expect(result).toMatchObject({ format: 'maxer-data-export', version: 38 });
@@ -242,7 +244,8 @@ describe('workspace data management', () => {
     expect(result.data.search_presets).toHaveLength(0);
     expect(result.data.workspace_personalization_profiles).toHaveLength(1);
     expect(result.data.workspace_sync_imports).toHaveLength(0);
-    expect(result.data.workspace_sync_profile_deletions).toHaveLength(0);
+    expect(result.data.workspace_sync_profile_deletions).toHaveLength(1);
+    expect(result.data.workspace_sync_profile_deletions![0]).toMatchObject({ profile_id: deletedProfile.id });
     expect(result.data.search_activity).toHaveLength(0);
     expect(result.data.notifications).toHaveLength(2);
     expect(result.data.progress_events).toHaveLength(4);
