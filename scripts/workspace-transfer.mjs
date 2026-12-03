@@ -354,25 +354,36 @@ async function exportWorkspace(target) {
   if (!exists(dirname(destination))) throw new Error('The transfer destination parent directory must already exist.');
 
   const sourceHasPlaintext = hasPlaintextSqliteHeader(databasePath);
-  let sourceKey = null;
   const suppliedKey = process.env.MAXER_DATABASE_KEY?.trim();
-  if (!sourceHasPlaintext) {
-    if (!suppliedKey || !/^[a-f0-9]{64}$/i.test(suppliedKey)) {
-      throw new Error('The source database is encrypted. Run export through Maxer desktop or provide its matching MAXER_DATABASE_KEY.');
-    }
-    sourceKey = Buffer.from(suppliedKey, 'hex');
+  if (!sourceHasPlaintext && (!suppliedKey || !/^[a-f0-9]{64}$/i.test(suppliedKey))) {
+    throw new Error('The source database is encrypted. Run export through Maxer desktop or provide its matching MAXER_DATABASE_KEY.');
   }
-  const source = new Database(databasePath, { fileMustExist: true });
+
+  const passphrase = await getPassphrase('Enter a new workspace transfer passphrase (12+ characters): ');
+  const salt = randomBytes(16);
+  let transferKey;
+  try {
+    transferKey = await deriveKey(passphrase, salt);
+  } catch (error) {
+    salt.fill(0);
+    throw error;
+  }
+
   const temporaryRoot = join(sourceDirectory, '.workspace-transfer-' + randomUUID());
   const bundleStage = destination + '.tmp-' + randomUUID();
   const snapshotPath = join(temporaryRoot, 'snapshot.sqlite');
-  const snapshotKey = randomBytes(32);
-  const passphrase = await getPassphrase('Enter a new workspace transfer passphrase (12+ characters): ');
-  const salt = randomBytes(16);
-  const transferKey = await deriveKey(passphrase, salt);
   const indexItems = [];
+  let sourceKey = null;
+  let source;
+  let snapshotKey;
 
   try {
+    if (!sourceHasPlaintext && suppliedKey) {
+      sourceKey = Buffer.from(suppliedKey, 'hex');
+      delete process.env.MAXER_DATABASE_KEY;
+    }
+    source = new Database(databasePath, { fileMustExist: true });
+    snapshotKey = randomBytes(32);
     mkdirSync(temporaryRoot, { mode: 0o700 });
     if (sourceKey) configureDatabase(source, sourceKey);
     source.pragma('busy_timeout = 10000');
@@ -467,10 +478,11 @@ async function exportWorkspace(target) {
     if (exists(bundleStage)) rmSync(bundleStage, { recursive: true, force: true });
     throw error;
   } finally {
-    source.close();
-    snapshotKey.fill(0);
+    if (source) source.close();
+    if (snapshotKey) snapshotKey.fill(0);
     if (sourceKey) sourceKey.fill(0);
     transferKey.fill(0);
+    salt.fill(0);
     if (exists(temporaryRoot)) rmSync(temporaryRoot, { recursive: true, force: true });
   }
 }
