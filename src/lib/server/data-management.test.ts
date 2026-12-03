@@ -174,6 +174,7 @@ function seedWorkspace(): void {
 describe('workspace data management', () => {
   it('exports workspace records without authentication or vault secrets', async () => {
     seedWorkspace();
+    const client = getDatabase().sqlite;
     const applicationRow = getDatabase().sqlite.prepare('SELECT id FROM applications LIMIT 1').get() as { id: string };
     getDatabase().sqlite.prepare('UPDATE applications SET interview_preparation_json = ?, offer_evaluation_json = ? WHERE id = ?')
       .run(
