@@ -69,6 +69,8 @@ const EXPORT_TABLES = [
   'resume_builder_designs',
   'resume_profiles',
   'resume_profile_entries',
+  'resume_profile_skill_assessments',
+  'resume_profile_skill_evidence',
   'resume_tailoring_cache',
   'resume_evidence_snippets',
   'resume_tailorings',
