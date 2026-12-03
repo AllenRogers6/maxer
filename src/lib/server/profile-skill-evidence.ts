@@ -63,8 +63,14 @@ export function listProfileSkillEvidence(): {
     confirmedAt: string;
   }>;
   const evidenceRows = sqlite.prepare(
-    'SELECT id, skill_entry_id AS skillEntryId, evidence_entry_id AS evidenceEntryId FROM resume_profile_skill_evidence ORDER BY created_at, id'
+    'SELECT id, skill_entry_id AS skillEntryId, evidence_entry_id AS evidenceEntryId FROM resume_profile_skill_evidence'
   ).all() as Array<{ id: string; skillEntryId: string; evidenceEntryId: string }>;
+  const evidenceOrder = new Map(evidenceOptions.map((entry, index) => [entry.id, index]));
+  evidenceRows.sort((left, right) =>
+    (evidenceOrder.get(left.evidenceEntryId) ?? Number.MAX_SAFE_INTEGER) -
+    (evidenceOrder.get(right.evidenceEntryId) ?? Number.MAX_SAFE_INTEGER) ||
+    left.id.localeCompare(right.id)
+  );
   const evidenceById = new Map(evidenceOptions.map((entry) => [entry.id, entry]));
   const assessmentBySkill = new Map(assessments.map((entry) => [entry.skillEntryId, entry]));
   const linksBySkill = new Map<string, ProfileSkillEvidenceView['evidence']>();
