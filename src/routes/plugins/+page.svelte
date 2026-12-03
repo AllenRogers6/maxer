@@ -252,15 +252,17 @@ Maxer.on('jobs.decorate', (job) => ({
     </div>
     <div class="plugin-starter-grid">
       {#each data.starters as starter (starter.id)}
-        <Card padding="md" className="plugin-starter-card">
-          <div class="plugin-starter-title"><strong>{starter.name}</strong><Badge tone={starter.kind === 'javascript' ? 'info' : 'neutral'}>{starter.kind === 'javascript' ? 'JavaScript' : 'Rule pack'}</Badge></div>
-          <p>{starter.description}</p>
-          {#if starter.permissions.length}
-            <div class="chip-list"><span class="fine-print">Permissions:</span>{#each starter.permissions as permission}<Badge>{permission}</Badge>{/each}</div>
-          {:else}
-            <p class="fine-print">No executable code or runtime permissions.</p>
-          {/if}
-          <button class="secondary" type="button" disabled={Boolean(starterBusyId)} onclick={() => installStarter(starter.id)}>{starterBusyId === starter.id ? 'Installing…' : 'Install starter disabled'}</button>
+        <Card padding="md">
+          <div class="plugin-starter-card">
+            <div class="plugin-starter-title"><strong>{starter.name}</strong><Badge tone={starter.kind === 'javascript' ? 'info' : 'neutral'}>{starter.kind === 'javascript' ? 'JavaScript' : 'Rule pack'}</Badge></div>
+            <p>{starter.description}</p>
+            {#if starter.permissions.length}
+              <div class="chip-list"><span class="fine-print">Permissions:</span>{#each starter.permissions as permission}<Badge>{permission}</Badge>{/each}</div>
+            {:else}
+              <p class="fine-print">No executable code or runtime permissions.</p>
+            {/if}
+            <button class="secondary" type="button" disabled={Boolean(starterBusyId)} onclick={() => installStarter(starter.id)}>{starterBusyId === starter.id ? 'Installing…' : 'Install starter disabled'}</button>
+          </div>
         </Card>
       {/each}
     </div>
