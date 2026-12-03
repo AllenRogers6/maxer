@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
 import { randomUUID } from 'node:crypto';
 import { fetchGreenhouse, fetchLever, type SourceConfig } from './sources.js';
-import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchHimalayas, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
+import { fetchAdzuna, fetchAshby, fetchBreezy, fetchCareerOneStop, fetchHimalayas, fetchJobicy, fetchJooble, fetchPersonio, fetchRecruitee, fetchRemotive, fetchRemoteOk, fetchSmartRecruiters, fetchTeamtailor, fetchUsaJobs, fetchWorkable, fetchWorkday } from './sources-additional.js';
 import { countUkgSearchRows, mergeRipplingJobRows, parsePaylocityJobFeed, parseUkgSearchResults } from './sources-enterprise.js';
 import { parseJazzHrXmlFeed, parseNeogovRssFeed } from './enterprise-feed-adapters.js';
 
@@ -1301,5 +1301,59 @@ describe('deterministic provider outage handling', () => {
 
     await expect(fetchGreenhouse(config)).rejects.toThrow('Source returned invalid JSON.');
     expect(request).toHaveBeenCalledOnce();
+  });
+});
+
+
+describe('Remotive public remote-jobs API', () => {
+  it('normalizes listings, preserves attribution, rejects non-Remotive links, and caches for six hours', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({
+      '0-legal-notice': 'Remotive API legal notice',
+      'job-count': 2,
+      jobs: [
+        {
+          id: 41,
+          title: 'Support Engineer',
+          company_name: 'Example Labs',
+          url: 'https://remotive.com/remote-jobs/product/support-engineer-41',
+          job_type: 'full_time',
+          publication_date: '2026-11-30T10:00:00',
+          candidate_required_location: 'United States',
+          description: '<p>Provide <strong>technical support</strong> to customers.</p>'
+        },
+        {
+          id: 42,
+          title: 'Untrusted listing',
+          company_name: 'Unknown',
+          url: 'https://remotive.com.evil.test/remote-jobs/42',
+          job_type: 'contract'
+        }
+      ]
+    }));
+    vi.stubGlobal('fetch', request);
+    const diagnostics = { recordsSeen: 0, recordsRejected: 0, recordsDeduplicated: 0 };
+    const config: SourceConfig = { ...greenhouse, kind: 'remotive', identifier: 'global' };
+    const options = { searchQuery: '', targetTitles: [], locationLabel: '' };
+
+    const jobs = await fetchRemotive(config, options, diagnostics);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({
+      sourceJobId: '41',
+      title: 'Support Engineer',
+      employerName: 'Example Labs',
+      locationText: 'United States',
+      employmentType: 'fulltime',
+      workArrangement: 'remote',
+      sourceUrl: 'https://remotive.com/remote-jobs/product/support-engineer-41',
+      applyUrl: 'https://remotive.com/remote-jobs/product/support-engineer-41'
+    });
+    expect(jobs[0]?.descriptionText).toContain('technical support');
+    expect(diagnostics).toEqual({ recordsSeen: 2, recordsRejected: 1, recordsDeduplicated: 0 });
+
+    const requestInput = request.mock.calls[0]?.[0];
+    const requestUrl = requestInput instanceof Request ? requestInput.url : String(requestInput);
+    expect(new URL(requestUrl).toString()).toBe('https://remotive.com/api/remote-jobs?limit=200');
+    expect((await fetchRemotive(config, options)).map((job) => job.sourceJobId)).toEqual(['41']);
+    expect(request).toHaveBeenCalledTimes(1);
   });
 });
