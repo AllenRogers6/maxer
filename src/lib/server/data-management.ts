@@ -14,6 +14,8 @@ const EXPORT_TABLES = [
   'networking_interactions',
   'career_learning_resources',
   'career_learning_recommendation_preferences',
+  'workspace_personalization_profiles',
+  'workspace_sync_imports',
 
   'user_plugins',
   'user_plugin_storage',
