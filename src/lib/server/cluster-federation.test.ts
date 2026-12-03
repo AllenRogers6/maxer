@@ -148,6 +148,29 @@ describe('federated job mirrors', () => {
     expect(expiredResults.jobs.some((item) => item.id === activeJob.id)).toBe(false);
   });
 
+  it('keeps Remotive listings in the local workspace and excludes them from federation', () => {
+    const source = addSource({
+      kind: 'remotive',
+      displayName: 'Remotive Remote Jobs',
+      identifier: 'global'
+    });
+    const job = addManualJob({
+      title: 'Remote Customer Support Specialist',
+      employerName: 'Example Remote Company',
+      locationText: 'United States',
+      url: 'https://remotive.com/remote-jobs/customer-service/support-specialist-123'
+    });
+    const now = new Date().toISOString();
+    getDatabase().sqlite.prepare(
+      'INSERT INTO job_source_records (id, job_posting_id, source_configuration_id, source_job_id, source_url, apply_url, retrieved_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run('remotive-source-record', job.id, source.id, '123',
+      'https://remotive.com/remote-jobs/customer-service/support-specialist-123',
+      'https://remotive.com/remote-jobs/customer-service/support-specialist-123', now);
+
+    expect(listJobs(100).some((item) => item.id === job.id)).toBe(true);
+    expect(listLocalJobsForFederation().some((item) => item.id === job.id)).toBe(false);
+  });
+
   it('deduplicates peer postings and exposes them to normal filtered search', () => {
     const now = new Date().toISOString();
     const posting = {
