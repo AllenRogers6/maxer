@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDatabase } from './db/index.js';
+import { addManualJob, createApplication } from './jobs.js';
 import {
   createNetworkingContact, createNetworkingInteraction, deleteNetworkingContact,
   getNetworkingContact, listNetworkingContacts, listNetworkingInteractions,
@@ -110,6 +111,28 @@ describe('networking contacts', () => {
     expect(deleteNetworkingContact(1, created.id)).toBe(true);
     expect(getDatabase().sqlite.prepare('SELECT COUNT(*) AS count FROM networking_interactions WHERE contact_id = ?')
       .get(created.id)).toEqual({ count: 0 });
+  });
+
+  it('links an interaction only to an application in the same workspace', () => {
+    const job = addManualJob({
+      title: 'Technical Support Specialist',
+      employerName: 'Northstar Systems',
+      locationText: 'Minneapolis, MN',
+      url: 'https://example.test/jobs/support-specialist'
+    });
+    const application = createApplication(job.id);
+    const contact = createNetworkingContact(1, contactInput());
+    const linked = createNetworkingInteraction(1, contact.id, {
+      kind: 'email',
+      summary: 'Recruiter confirmed the application was received.',
+      applicationId: application.id
+    });
+    expect(linked.applicationId).toBe(application.id);
+    expect(() => createNetworkingInteraction(1, contact.id, {
+      kind: 'note',
+      summary: 'Attempt to link an unrelated application.',
+      applicationId: 'missing-application'
+    })).toThrow(/application was not found/i);
   });
 
   it('enforces bounded records and rejects invalid owners and interaction values', () => {
