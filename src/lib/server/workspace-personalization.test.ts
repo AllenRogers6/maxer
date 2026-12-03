@@ -161,6 +161,39 @@ describe('workspace personalization profiles', () => {
     });
   });
 
+  it('rolls back all search preferences when the remote-region write fails', () => {
+    updateSearchPreferences({
+      ...getSearchPreferences(),
+      locationLabel: 'Before atomic update',
+      remoteRegionPreference: 'any',
+      includeGovernmentJobs: true
+    });
+    const client = getDatabase().sqlite;
+    client.exec(`
+      CREATE TRIGGER reject_remote_region_preference
+      BEFORE UPDATE OF remote_region_preference ON preferences
+      WHEN NEW.remote_region_preference = 'us-only'
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated preference write failure');
+      END;
+    `);
+    try {
+      expect(() => updateSearchPreferences({
+        ...getSearchPreferences(),
+        locationLabel: 'Must roll back',
+        remoteRegionPreference: 'us-only',
+        includeGovernmentJobs: false
+      })).toThrow(/simulated preference write failure/i);
+    } finally {
+      client.exec('DROP TRIGGER IF EXISTS reject_remote_region_preference');
+    }
+    expect(getSearchPreferences()).toMatchObject({
+      locationLabel: 'Before atomic update',
+      remoteRegionPreference: 'any',
+      includeGovernmentJobs: true
+    });
+  });
+
   it('supports deletion histories beyond the former 10,000-record ceiling', () => {
     const deletions = Array.from({ length: 10_001 }, (_, index) => ({
       id: '00000000-0000-4000-8000-' + index.toString(16).padStart(12, '0'),
