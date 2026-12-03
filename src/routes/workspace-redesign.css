@@ -1075,3 +1075,162 @@ main.content.standalone { padding-top: 32px; }
   #main-content .session-outcomes > * { border-right: 0; border-bottom: 1px solid var(--mx-border); }
   #main-content .session-outcomes > *:last-child { border-bottom: 0; }
 }
+
+
+/* First-run welcome and onboarding use a calm, guided sequence. */
+#main-content .onboarding-page,
+#main-content .welcome { max-width: 1040px; margin-inline: auto; }
+#main-content .onboarding-progress,
+#main-content .welcome-progress { gap: 0; border-block: 1px solid var(--mx-border); }
+#main-content .onboarding-steps,
+#main-content .welcome .steps { display: flex; flex-wrap: wrap; gap: 0; margin: 0 0 22px; padding: 0; }
+#main-content .onboarding-steps > *,
+#main-content .welcome .steps > * {
+  flex: 1 1 120px; min-height: 46px; padding: 10px 12px; border: 0;
+  border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--mx-muted);
+}
+#main-content .onboarding-steps > *.active,
+#main-content .welcome .steps > *.active { border-bottom-color: var(--mx-accent); background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+#main-content .step-number { width: 25px; height: 25px; border-radius: 7px; background: var(--mx-surface-muted); color: var(--mx-text); }
+#main-content .wizard-panel { padding: 20px; border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); box-shadow: none; }
+#main-content .wizard-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--mx-border); }
+#main-content .preference-group { padding: 14px 0; border-bottom: 1px solid var(--mx-border); }
+#main-content .choice-grid { gap: 8px; }
+#main-content .choice-grid > * { border: 1px solid var(--mx-border); border-radius: 8px; background: var(--mx-surface); }
+#main-content .choice-grid > *:hover { border-color: var(--mx-accent); background: var(--mx-accent-soft); }
+#main-content .welcome .source-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .welcome .source-list > * { padding: 12px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; }
+
+/* Tailoring hub and cover-letter studio are document workflows. */
+#main-content .tailoring-hub { gap: 18px; }
+#main-content .tailor-hub-intro { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--mx-border); }
+#main-content .tailor-hub-copy { max-width: 70ch; color: var(--mx-muted); }
+#main-content .tailor-hub-stats { display: flex; flex-wrap: wrap; gap: 0; border-block: 1px solid var(--mx-border); }
+#main-content .tailor-hub-stats > * { min-width: 110px; padding: 10px 14px; border-right: 1px solid var(--mx-border); }
+#main-content .tailor-hub-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .tailor-job-card { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 14px; padding: 14px 8px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .tailor-job-card:hover { background: var(--mx-surface-muted); }
+#main-content .tailor-job-meta { display: flex; flex-wrap: wrap; gap: 5px 12px; color: var(--mx-muted); font-size: 10px; }
+#main-content .cover-letter-integrity-note { border-left: 3px solid var(--mx-info); border-radius: 0 8px 8px 0; box-shadow: none; }
+#main-content .cover-letter-preview { border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface); box-shadow: var(--mx-shadow-soft); }
+#main-content .cover-letter-page .document-workflow-nav { border-radius: 8px; background: var(--mx-surface); box-shadow: none; backdrop-filter: none; }
+
+/* Career details retain evidence and labor-market facts as structured sections. */
+#main-content .career-detail-page { max-width: var(--mx-layout-max-width); }
+#main-content .career-detail-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 0; margin: 0 0 22px; border-block: 1px solid var(--mx-border); }
+#main-content .career-detail-metrics > * { padding: 12px 14px; border: 0; border-right: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .career-detail-metrics > *:last-child { border-right: 0; }
+#main-content .career-metric-number { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#main-content .career-data-notice { border-left: 3px solid var(--mx-info); border-radius: 0 8px 8px 0; box-shadow: none; }
+#main-content .career-highlight-list,
+#main-content .career-outlook-list,
+#main-content .career-entry-grid,
+#main-content .career-learning-steps,
+#main-content .career-resource-list,
+#main-content .career-user-resource-list,
+#main-content .career-related-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .career-highlight-list > *,
+#main-content .career-outlook-list > *,
+#main-content .career-entry-grid > *,
+#main-content .career-learning-steps > *,
+#main-content .career-resource-list > *,
+#main-content .career-user-resource-list > *,
+#main-content .career-related-list > * { padding: 12px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .career-resource-discovery,
+#main-content .career-roi-results,
+#main-content .career-roi-inputs { border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); box-shadow: none; }
+#main-content .career-resource-discovery-controls,
+#main-content .career-roi-inputs { gap: 10px; }
+#main-content .career-resource-consent { border-left: 3px solid var(--mx-warning); border-radius: 0 8px 8px 0; box-shadow: none; }
+#main-content .career-resource-provider-status { padding: 10px 12px; border: 1px solid var(--mx-border); border-radius: 8px; background: var(--mx-surface-muted); }
+#main-content .career-resource-card { border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .career-resource-filters { padding: 12px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface-muted); }
+#main-content .career-market-filter { border-bottom: 1px solid var(--mx-border); }
+#main-content .career-market-source-grid { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .career-market-source-grid > * { padding: 11px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; }
+#main-content .career-resource-form { padding: 15px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); }
+#main-content .career-resource-form-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+
+/* Categories, plugin administration, and gamification use restrained data surfaces. */
+#main-content .category-summary,
+#main-content .progress-stats,
+#main-content .journey-stat-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 0; border-block: 1px solid var(--mx-border); }
+#main-content .category-summary > *,
+#main-content .progress-stats > *,
+#main-content .journey-stat-grid > * { padding: 11px 13px; border: 0; border-right: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .category-summary > *:last-child,
+#main-content .progress-stats > *:last-child,
+#main-content .journey-stat-grid > *:last-child { border-right: 0; }
+#main-content .create-category-form,
+#main-content .plugin-editor-form,
+#main-content .plugin-package-review,
+#main-content .plugin-source-review { padding: 15px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); box-shadow: none; }
+#main-content .category-grid,
+#main-content .plugin-grid { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .category-card,
+#main-content .plugin-card { padding: 14px 8px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .category-card:hover,
+#main-content .plugin-card:hover { background: var(--mx-surface-muted); transform: none; }
+#main-content .plugin-capability-grid,
+#main-content .plugin-starter-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+#main-content .plugin-starter-card { padding: 14px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); box-shadow: none; }
+#main-content .plugin-starter-card:hover { border-color: var(--mx-accent); box-shadow: none; transform: none; }
+#main-content .plugin-capability-diff { border-block: 1px solid var(--mx-border); }
+#main-content .plugin-package-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#main-content .plugin-card-actions,
+#main-content .plugin-card-actions-advanced { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#main-content .plugin-import-control { border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); }
+
+/* Progress is informative and understated; it does not become an extra dashboard. */
+#main-content .progress-section-nav { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 3px; padding: 5px; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); box-shadow: none; }
+#main-content .progress-section-nav > a { min-height: 40px; padding: 8px 10px; border-radius: 6px; font-size: 11px; }
+#main-content .progress-hero { padding: 18px; border: 1px solid var(--mx-border); border-radius: 11px; background: var(--mx-surface); box-shadow: none; }
+#main-content .progress-track { height: 8px; border-radius: 5px; background: var(--mx-surface-muted); }
+#main-content .progress-track > span { border-radius: 5px; background: var(--mx-accent); }
+#main-content .progress-section { margin: 28px 0; }
+#main-content .quest-board-section,
+#main-content .campaign-section,
+#main-content .cosmetics-section,
+#main-content .activity-section { margin: 24px 0; }
+#main-content .quest-grid { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .quest-card { padding: 13px 6px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .quest-card:hover { background: var(--mx-surface-muted); }
+#main-content .campaign-chapter-grid,
+#main-content .achievement-grid { gap: 10px; }
+#main-content .campaign-step-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .campaign-step { padding: 11px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; }
+#main-content .cosmetics-panel { border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); box-shadow: none; }
+#main-content .cosmetic-preview { border: 1px solid var(--mx-border); border-radius: 8px; background: var(--mx-surface-muted); }
+#main-content .goal-period-grid,
+#main-content .goal-editor-grid { gap: 10px; }
+#main-content .recent-progress { border-top: 1px solid var(--mx-border); }
+#main-content .recent-progress-row { padding: 10px 3px; border-bottom: 1px solid var(--mx-border); }
+#main-content .progress-disclaimer { border-left: 3px solid var(--mx-info); border-radius: 0 8px 8px 0; }
+
+ /* Receipt screens preserve the factual timeline and distinguish submission evidence. */
+#main-content .receipt-summary { display: flex; align-items: flex-start; gap: 14px; padding: 16px; border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); box-shadow: none; }
+#main-content .receipt-summary-icon { width: 34px; height: 34px; border-radius: 8px; background: var(--mx-accent-soft); color: var(--mx-accent-strong); }
+#main-content .receipt-section { margin: 22px 0; }
+#main-content .receipt-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 9px; border-bottom: 1px solid var(--mx-border); }
+#main-content .receipt-event-card,
+#main-content .receipt-email-card { padding: 12px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .receipt-email-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+
+@media (max-width: 900px) {
+  #main-content .career-detail-metrics,
+  #main-content .category-summary,
+  #main-content .progress-stats,
+  #main-content .journey-stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #main-content .career-detail-metrics > *:nth-child(2n),
+  #main-content .category-summary > *:nth-child(2n),
+  #main-content .progress-stats > *:nth-child(2n),
+  #main-content .journey-stat-grid > *:nth-child(2n) { border-right: 0; }
+  #main-content .plugin-capability-grid,
+  #main-content .plugin-starter-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 760px) {
+  #main-content .tailor-hub-intro { grid-template-columns: minmax(0,1fr); }
+  #main-content .onboarding-steps > *,
+  #main-content .welcome .steps > * { flex-basis: 100px; }
+  #main-content .progress-section-nav { position: static; overflow-x: auto; flex-wrap: nowrap; }
+}
