@@ -529,6 +529,8 @@ test('cross-feature journey connects jobs, recommendations, permissions, notific
 
   const responsiveViewports = [
     { width: 1440, height: 1000 },
+    // 640 CSS pixels represents a 1280px desktop viewport at 200% browser zoom.
+    { width: 640, height: 512 },
     { width: 1024, height: 768 },
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
