@@ -39,6 +39,9 @@
   let boardBusy = false;
   let boardNotice = '';
   let atsKind: 'ashby' | 'smartrecruiters' | 'workday' | 'workable' | 'personio' | 'bamboohr' | 'jazzhr' | 'rippling' | 'paylocity' | 'ukg' | 'oracle_recruiting' | 'successfactors' | 'icims' | 'neogov' = 'ashby';
+  let remotiveName = 'Remotive Remote Jobs';
+  let remotiveBusy = false;
+  let remotiveNotice = '';
   const atsUrlKinds = new Set(['bamboohr', 'jazzhr', 'rippling', 'paylocity', 'ukg', 'oracle_recruiting', 'successfactors', 'icims', 'neogov']);
   let atsName = '';
   let atsIdentifier = '';
@@ -473,6 +476,27 @@
       policyNotice = error instanceof Error ? error.message : 'Source permissions could not be saved.';
     } finally {
       policySavingId = '';
+    }
+  }
+
+  async function addRemotiveSource(event: SubmitEvent) {
+    event.preventDefault();
+    remotiveBusy = true;
+    remotiveNotice = '';
+    try {
+      const response = await fetch('/api/sources', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind: 'remotive', displayName: remotiveName, identifier: 'global' })
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Remotive source could not be added.');
+      remotiveNotice = 'Remotive source added. Its six-hour cache respects the provider’s request guidance.';
+      await refreshSourceData();
+    } catch (error) {
+      remotiveNotice = error instanceof Error ? error.message : 'Remotive source could not be added.';
+    } finally {
+      remotiveBusy = false;
     }
   }
 
@@ -1382,6 +1406,23 @@
             <button class="secondary" type="submit" disabled={atsBusy || !atsName.trim() || !atsIdentifier.trim()}>{atsBusy ? 'Adding…' : 'Add public ATS source'}</button>
           </form>
           {#if atsNotice}<p class="error" role="alert">{atsNotice}</p>{/if}
+        </section>
+      </DisclosureSection>
+      <DisclosureSection id="sources-add-remotive" title="Connect a remote job feed" summary="Add a public remote-job feed with provider attribution and a conservative refresh schedule" tier="more">
+        <section class="panel">
+          <div class="section-heading">
+            <div>
+              <h2>Remotive remote jobs</h2>
+              <p class="fine-print">Remotive publishes a public API for displaying remote listings. Maxer keeps the Remotive listing link and source attribution, caches the feed for six hours, and does not syndicate its postings to another job board.</p>
+            </div>
+          </div>
+          <form class="compact-form" onsubmit={addRemotiveSource}>
+            <label for="remotive-source-name">Source display name</label>
+            <input id="remotive-source-name" bind:value={remotiveName} maxlength="100" required />
+            <p class="fine-print">One shared remote feed, with no API key required. The original Remotive listing remains the source and application link.</p>
+            <button class="secondary" type="submit" disabled={remotiveBusy || !remotiveName.trim()}>{remotiveBusy ? 'Adding…' : 'Add Remotive feed'}</button>
+          </form>
+          {#if remotiveNotice}<p class="fine-print" role="status">{remotiveNotice}</p>{/if}
         </section>
       </DisclosureSection>
         <DisclosureSection id="sources-custom-boards" title="Custom employer boards" summary="Manage employer boards you added manually" tier="more">
