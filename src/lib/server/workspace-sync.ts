@@ -211,7 +211,19 @@ export async function importWorkspaceSyncBundle(
 
   try {
     const payload = parsePayload(plaintext);
-    const fingerprint = createHash('sha256').update(JSON.stringify(envelope)).digest('hex');
+    const canonicalEnvelope = JSON.stringify([
+      envelope.format,
+      envelope.version,
+      envelope.kdf.algorithm,
+      envelope.kdf.N,
+      envelope.kdf.r,
+      envelope.kdf.p,
+      envelope.salt,
+      envelope.nonce,
+      envelope.tag,
+      envelope.ciphertext
+    ]);
+    const fingerprint = createHash('sha256').update(canonicalEnvelope).digest('hex');
     const items = payload.profiles as WorkspaceProfileSyncItem[];
     const deletions = payload.deletions as WorkspaceProfileSyncDeletion[];
     try {
