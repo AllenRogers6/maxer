@@ -508,7 +508,7 @@ async function exportWorkspace(target) {
     try { chmodSync(destination, 0o700); } catch {}
     process.stdout.write(
       'Encrypted workspace transfer created: ' + destination + '\n' +
-      'Included the SQLCipher database, resume files, and installed plugin packages (' + indexItems.length + ' files).\n' +
+      'Included the SQLCipher database, resume files, plugin packages, and desktop settings (' + indexItems.length + ' files).\n' +
       'Transfer passphrase is required to import on another device. Store it separately from this folder.\n'
     );
   } catch (error) {
@@ -651,7 +651,7 @@ async function importWorkspace(bundlePath) {
     writeEncryptionMode(directory);
     process.stdout.write(
       'Imported and verified the encrypted Maxer workspace: ' + join(directory, 'maxer.sqlite') + '\n' +
-      'Restored ' + index.files.length + ' resume and plugin files.\n' +
+      'Restored ' + index.files.length + ' encrypted workspace files and desktop settings.\n' +
       'The database now uses the destination device key. The transfer passphrase is not stored.\n'
     );
   } catch (error) {
