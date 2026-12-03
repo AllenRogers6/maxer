@@ -1529,8 +1529,8 @@
     description="Configure how Maxer looks and works, what it searches, and how your local workspace is protected."
   >
     <svelte:fragment slot="actions">
-
-    <a  class="secondary" href="/">Back to jobs</a>
+      <a class="secondary" href="/personalization">Personalization profiles</a>
+      <a class="secondary" href="/">Back to jobs</a>
     </svelte:fragment>
   </PageHeader>
   {#if notice}<p class="notice settings-feedback" role="status">{notice}</p>{/if}
