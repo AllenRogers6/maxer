@@ -788,6 +788,30 @@ export const resumeProfileEntries = sqliteTable('resume_profile_entries', {
   index('resume_profile_entries_provenance_idx').on(table.profileId, table.origin, table.verificationStatus)
 ]);
 
+export const resumeProfileSkillAssessments = sqliteTable('resume_profile_skill_assessments', {
+  skillEntryId: text('skill_entry_id').primaryKey().references(() => resumeProfileEntries.id, { onDelete: 'cascade' }),
+  proficiencyLevel: text('proficiency_level').notNull(),
+  confirmedAt: text('confirmed_at').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('resume_profile_skill_proficiency_check', sql`${table.proficiencyLevel} in ('foundational','working','proficient','advanced')`),
+  index('resume_profile_skill_assessments_confirmed_idx').on(table.confirmedAt)
+]);
+
+export const resumeProfileSkillEvidence = sqliteTable('resume_profile_skill_evidence', {
+  id: text('id').primaryKey(),
+  skillEntryId: text('skill_entry_id').notNull().references(() => resumeProfileEntries.id, { onDelete: 'cascade' }),
+  evidenceEntryId: text('evidence_entry_id').notNull().references(() => resumeProfileEntries.id, { onDelete: 'cascade' }),
+  confirmedAt: text('confirmed_at').notNull(),
+  createdAt: text('created_at').notNull(),
+  updatedAt: text('updated_at').notNull()
+}, (table) => [
+  check('resume_profile_skill_evidence_distinct_check', sql`${table.skillEntryId} <> ${table.evidenceEntryId}`),
+  uniqueIndex('resume_profile_skill_evidence_unique').on(table.skillEntryId, table.evidenceEntryId),
+  index('resume_profile_skill_evidence_source_idx').on(table.evidenceEntryId)
+]);
+
 export const resumeProfiles = sqliteTable('resume_profiles', {
   id: integer('id').primaryKey(),
   sourceResumeId: text('source_resume_id').references(() => resumeDocuments.id, { onDelete: 'set null' }),
