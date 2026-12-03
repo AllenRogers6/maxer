@@ -36,7 +36,7 @@ function recordSuccessfulBackup(directory, destination, includesKeySidecar) {
   };
   const descriptor = openSync(temporary, 'wx', 0o600);
   try {
-    writeFileSync(descriptor, JSON.stringify(metadata) + '\\n', 'utf8');
+    writeFileSync(descriptor, JSON.stringify(metadata) + '\n', 'utf8');
     fsyncSync(descriptor);
   } finally {
     closeSync(descriptor);
