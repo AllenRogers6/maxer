@@ -387,6 +387,7 @@ describe('workspace data management', () => {
     expect(existsSync(resumeFile)).toBe(true);
     expect(client.prepare('SELECT COUNT(*) AS count FROM resume_documents').get()).toMatchObject({ count: 1 });
     expect(client.prepare('SELECT COUNT(*) AS count FROM owners').get()).toMatchObject({ count: 1 });
+    expect(client.prepare('SELECT COUNT(*) AS count FROM workspace_deletion_intents').get()).toMatchObject({ count: 0 });
   });
 
   it('restores an uncommitted workspace deletion stage on startup recovery', () => {
@@ -456,6 +457,7 @@ describe('workspace data management', () => {
     const migrationsBefore = client.prepare('SELECT COUNT(*) AS count FROM schema_migrations').get() as { count: number };
     const result = await deleteWorkspaceData();
 
+    expect(result.cleanupPending).toBe(false);
     expect(result.deletedCounts.owners).toBe(1);
     expect(result.deletedCounts.career_assessments).toBe(1);
     expect(result.deletedCounts.coming_up_items).toBe(1);
@@ -507,7 +509,7 @@ describe('workspace data management', () => {
     expect(ownerExists()).toBe(false);
 
     for (const table of [
-      'owners', 'sessions', 'preferences', 'workspace_personalization_profiles', 'workspace_sync_imports', 'workspace_sync_profile_deletions', 'career_assessments', 'coming_up_items', 'networking_interactions', 'networking_contacts', 'calendar_feed_tokens', 'career_workspaces', 'achievement_library', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feed_health_events', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
+      'owners', 'sessions', 'preferences', 'workspace_personalization_profiles', 'workspace_sync_imports', 'workspace_sync_profile_deletions', 'workspace_deletion_intents', 'career_assessments', 'coming_up_items', 'networking_interactions', 'networking_contacts', 'calendar_feed_tokens', 'career_workspaces', 'achievement_library', 'career_learning_resources', 'career_learning_recommendation_preferences', 'user_plugins', 'user_plugin_storage', 'progress_events', 'progress_achievements', 'progress_goals', 'progress_goal_completions', 'vault_config', 'vault_credentials', 'vault_unlock_attempts', 'application_answer_library', 'source_configurations', 'source_access_policies', 'source_access_capabilities', 'custom_boards', 'connected_accounts', 'credential_provider_links', 'custom_feed_health_events', 'custom_feeds', 'custom_feed_job_records', 'job_postings',
       'job_source_records', 'job_matches', 'job_decision_events', 'job_dispositions', 'applications', 'source_health_events',
       'application_status_events', 'application_submission_documents', 'application_submission_runs', 'application_submission_email_evidence', 'application_reply_proposals', 'notifications', 'search_presets', 'search_activity', 'search_runs', 'audit_events', 'login_attempts',
       'scheduled_tasks', 'worker_heartbeats', 'resume_profile_entries', 'resume_documents', 'resume_builder_documents', 'resume_builder_designs', 'resume_tailoring_cache', 'resume_evidence_snippets', 'resume_tailorings', 'resume_tailoring_revisions', 'cover_letters', 'cover_letter_revisions'
