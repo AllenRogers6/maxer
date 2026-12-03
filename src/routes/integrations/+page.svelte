@@ -123,7 +123,7 @@
       <ol class="setup-list">
         <li>Set <code>MAXER_EMAIL_{protocol}_OAUTH_CLIENT_ID</code> in the local <code>.env</code> file.</li>
         <li>Run the command above from the Maxer project directory and complete the provider consent screen.</li>
-        <li>Restart the Maxer worker. It periodically checks the mailbox; no message is sent or deleted by the importer.</li>
+        <li>Restart Maxer completely so the application and worker reload the local configuration. The worker periodically checks the mailbox; no message is sent or deleted by the importer.</li>
       </ol>
       <p class="fine-print">The mailbox importer only processes supported message types and sender rules. Review <code>docs/ingestion-operations.md</code> and configure the exact sender allowlist before enabling ingestion.</p>
       <div class="form-actions"><button class="primary" type="button" disabled={syncing || !mailboxes.some((item) => item.configured)} on:click={syncMailbox}>{syncing ? 'Syncing…' : 'Sync now'}</button>{#if syncSummary}<span class="fine-print">{syncSummary}</span>{/if}</div>
