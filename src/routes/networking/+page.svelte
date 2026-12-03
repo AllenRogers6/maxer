@@ -147,7 +147,6 @@
     const contact = pendingDelete;
     if (!contact || deletingContact) return;
     deletingContact = true;
-    deleteDialogOpen = false;
     errorMessage = ''; notice = '';
     try {
       const response = await fetch('/api/networking/' + contact.id, { method: 'DELETE' });
@@ -167,6 +166,7 @@
       errorMessage = error instanceof Error ? error.message : 'Contact could not be deleted.';
     } finally {
       deletingContact = false;
+      deleteDialogOpen = false;
       pendingDelete = null;
     }
   }
