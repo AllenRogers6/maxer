@@ -817,3 +817,182 @@ main.content.standalone { padding-top: 32px; }
   #main-content .mailbox-status-grid,
   #main-content .provider-status-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+
+/* Jobs filters, presets, requirements, and descriptions are one continuous work area. */
+#main-content .search-toolbar-form,
+#main-content .search-basic-grid,
+#main-content .search-advanced-grid,
+#main-content .saved-presets-grid,
+#main-content .job-category-editor,
+#main-content .compact-form {
+  border-color: var(--mx-border);
+  border-radius: 9px;
+  background: var(--mx-surface);
+  box-shadow: none;
+}
+#main-content .search-toolbar-form { gap: 14px; padding: 14px 16px; }
+#main-content .search-basic-grid,
+#main-content .search-advanced-grid { gap: 12px; }
+#main-content .search-toolbar-actions { align-items: center; gap: 7px; }
+#main-content .saved-presets-grid { display: flex; flex-direction: column; gap: 0; padding: 0; border: 0; border-top: 1px solid var(--mx-border); }
+#main-content .saved-presets-grid > * { border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .suggested-job-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .suggested-job-list > * { border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .suggestion-link-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; }
+#main-content .suggestion-link-card:hover { background: var(--mx-surface-muted); }
+#main-content .bulk-application-toolbar { border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); box-shadow: none; }
+#main-content .job-requirements-section { margin: 20px 0; }
+#main-content .job-requirements-grid { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .requirement-card {
+  padding: 12px 10px; border: 0; border-bottom: 1px solid var(--mx-border);
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+#main-content .requirement-card-heading { align-items: center; justify-content: space-between; gap: 10px; }
+#main-content .job-description-sections { display: flex; flex-direction: column; gap: 0; }
+#main-content .detail-description-section { padding: 15px 0; border-bottom: 1px solid var(--mx-border); }
+#main-content .detail-description-section h3 { margin-bottom: 7px; }
+#main-content .match-summary-copy { max-width: 74ch; line-height: 1.6; }
+
+/* Profile evidence, collections, and document library use the same record treatment. */
+#main-content .profile-evidence-list,
+#main-content .profile-collection-sections { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .profile-evidence-record { display: grid; grid-template-columns: minmax(120px,.24fr) minmax(0,1fr); align-items: start; gap: 5px 16px; padding: 13px 4px; border-bottom: 1px solid var(--mx-border); }
+#main-content .profile-evidence-record > p { margin: 0; color: var(--mx-text); }
+#main-content .profile-evidence-record > small,
+#main-content .profile-evidence-provenance { grid-column: 2; }
+#main-content .profile-collection-sections > section { padding: 16px 0; border-bottom: 1px solid var(--mx-border); }
+#main-content .profile-collection-sections h3 { margin: 0 0 9px; }
+#main-content .resume-card-grid,
+#main-content .library-card-grid { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .library-resume-card {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px;
+  padding: 13px 10px; border: 0; border-bottom: 1px solid var(--mx-border);
+  border-radius: 0; background: transparent; box-shadow: none;
+}
+#main-content .library-resume-card:hover { background: var(--mx-surface-muted); }
+#main-content .library-preview-sheet { border: 1px solid var(--mx-border); border-radius: 12px; background: var(--mx-surface); box-shadow: var(--mx-shadow); }
+#main-content .library-preview-overlay { background: var(--mx-overlay); backdrop-filter: blur(3px); }
+#main-content .library-preview-topline { border-bottom: 1px solid var(--mx-border); }
+#main-content .library-preview-actions { gap: 7px; }
+
+/* Tailoring is an evidence review workspace, not a set of generic AI suggestion tiles. */
+#main-content .requirement-grid { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .requirement-grid > * { border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .ai-section-picker { display: flex; flex-direction: column; gap: 0; border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); }
+#main-content .ai-section-picker-heading { justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--mx-border); }
+#main-content .ai-section-option { display: flex; align-items: flex-start; gap: 10px; padding: 11px 13px; border-bottom: 1px solid var(--mx-border); background: transparent; }
+#main-content .ai-section-option:last-child { border-bottom: 0; }
+#main-content .ai-section-option:hover,
+#main-content .ai-section-option[aria-pressed="true"] { background: var(--mx-accent-soft); }
+#main-content .ai-suggestion-card { padding: 14px 0; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .ai-suggestion-card-heading { align-items: center; gap: 10px; }
+#main-content .ai-section-errors { border-left: 3px solid var(--mx-danger); border-radius: 0 8px 8px 0; box-shadow: none; }
+#main-content .version-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .version-list > * { padding: 11px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; }
+
+/* Resume Studio editor sections and design controls remain orderly at full density. */
+#main-content .section-jump-nav {
+  position: sticky; top: 8px; z-index: 6; display: flex; flex-wrap: wrap; gap: 4px;
+  padding: 5px; border: 1px solid var(--mx-border); border-radius: 9px;
+  background: var(--mx-surface); box-shadow: none;
+}
+#main-content .section-jump-nav > a { min-height: 40px; padding: 8px 10px; border-radius: 6px; font-size: 11px; }
+#main-content .resume-section-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .resume-section-list > * { border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .resume-section-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+#main-content .include-section { min-height: 44px; gap: 8px; }
+#main-content .section-order-actions { gap: 5px; }
+#main-content .ai-editor-panel,
+#main-content .custom-canvas-panel { border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); box-shadow: none; }
+#main-content .saved-design-grid,
+#main-content .template-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+#main-content .saved-design-card,
+#main-content .template-grid > * { border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); box-shadow: none; }
+#main-content .saved-design-card:hover,
+#main-content .template-grid > *:hover { border-color: var(--mx-accent); box-shadow: none; transform: none; }
+#main-content .design-color-grid,
+#main-content .design-icon-grid { gap: 7px; }
+#main-content .preview-footnote { margin-top: 10px; color: var(--mx-muted); font-size: 10px; line-height: 1.5; }
+
+/* Settings groups and visual preferences are predictable forms with quieter previews. */
+#main-content .settings-nav-group { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--mx-border); }
+#main-content .settings-nav-label { margin: 0 10px 5px; color: var(--mx-muted); font-size: 9px; font-weight: 700; letter-spacing: .08em; }
+#main-content .settings-sidebar-footer { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--mx-border); }
+#main-content .settings-profile-panel,
+#main-content .security-settings-panel { border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); box-shadow: none; }
+#main-content .settings-profile-summary { display: flex; align-items: center; gap: 12px; }
+#main-content .ai-hardware-grid,
+#main-content .motion-style-grid,
+#main-content .visual-settings-grid,
+#main-content .theme-color-grid,
+#main-content .icon-settings-grid { gap: 10px; }
+#main-content .theme-preset-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .theme-preset-list > * { padding: 11px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; }
+#main-content .motion-style-preview,
+#main-content .motion-preview-card { border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface-muted); box-shadow: none; }
+#main-content .motion-preview-badge { border-radius: 5px; }
+#main-content .schedule-form,
+#main-content .check-grid { gap: 10px; }
+#main-content .settings-page .settings-nav-group a { min-height: 38px; border-radius: 6px; }
+
+/* Sources and Career Discovery: filters, queues, and comparisons have clear hierarchy. */
+#main-content .source-workspace { gap: 18px; }
+#main-content .source-results-toolbar,
+#main-content .source-list-filters,
+#main-content .source-review-queue { border: 1px solid var(--mx-border); border-radius: 9px; background: var(--mx-surface); box-shadow: none; }
+#main-content .source-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+#main-content .source-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#main-content .source-feed-preview { border-left: 3px solid var(--mx-info); border-radius: 0 8px 8px 0; background: var(--mx-info-soft); }
+#main-content .source-setup-section { margin: 24px 0; }
+#main-content .source-setup-grid,
+#main-content .source-platform-grid { gap: 10px; }
+#main-content .career-compare-table { border: 1px solid var(--mx-border); border-radius: 9px; }
+#main-content .career-compare-table thead th { background: var(--mx-surface-muted); }
+#main-content .career-catalog-card-top { align-items: center; justify-content: space-between; }
+#main-content .career-catalog-metrics,
+#main-content .career-match-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; border-block: 1px solid var(--mx-border); }
+#main-content .career-catalog-metrics > *,
+#main-content .career-match-metrics > * { padding: 9px 10px; border-right: 1px solid var(--mx-border); }
+#main-content .career-catalog-metrics > *:last-child,
+#main-content .career-match-metrics > *:last-child { border-right: 0; }
+#main-content .career-history-panel { border: 1px solid var(--mx-border); border-radius: 10px; background: var(--mx-surface); box-shadow: none; }
+#main-content .career-question-list,
+#main-content .career-ranking-list,
+#main-content .career-match-factor-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .career-question-list > *,
+#main-content .career-ranking-list > *,
+#main-content .career-match-factor-list > * { padding: 11px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; }
+#main-content .career-context-grid,
+#main-content .career-intro-grid { gap: 14px; }
+
+/* Insights stay analytical: metrics align, ranked roles read as compact rows. */
+#main-content .trend-role-list,
+#main-content .ranked-list,
+#main-content .projection-list,
+#main-content .compact-job-list { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .trend-role-list > *,
+#main-content .ranked-list > *,
+#main-content .projection-list > *,
+#main-content .compact-job-list > * { padding: 11px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .trend-row-metrics { gap: 12px; font-variant-numeric: tabular-nums; }
+#main-content .insights-card-grid--two { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#main-content .niche-job-grid { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--mx-border); }
+#main-content .niche-job-card { padding: 12px 4px; border: 0; border-bottom: 1px solid var(--mx-border); border-radius: 0; background: transparent; box-shadow: none; }
+#main-content .chip-list { gap: 6px; }
+#main-content .market-dialog-list { display: flex; flex-direction: column; gap: 0; }
+
+@media (max-width: 900px) {
+  #main-content .saved-design-grid,
+  #main-content .template-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 760px) {
+  #main-content .profile-evidence-record { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  #main-content .profile-evidence-record > small,
+  #main-content .profile-evidence-provenance { grid-column: 1; }
+  #main-content .section-jump-nav { position: static; overflow-x: auto; flex-wrap: nowrap; }
+  #main-content .insights-card-grid--two { grid-template-columns: minmax(0,1fr); }
+  #main-content .career-catalog-metrics,
+  #main-content .career-match-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #main-content .library-resume-card { grid-template-columns: minmax(0,1fr); }
+}
