@@ -8,6 +8,7 @@
   import './theme-overrides.css';
   import './shell-layout.css';
   import './motion-system.css';
+  import './workspace-redesign.css';
   // oxlint-enable import/no-unassigned-import
   import NotificationBridge from '#lib/components/NotificationBridge.svelte';
   import ToastHost from '#lib/components/ui/ToastHost.svelte';
