@@ -380,21 +380,21 @@
         summary={data.profileEvidence.length + ' structured records from your confirmed profile'}
         tier="more"
       >
-        <p class="fine-print">These records are regenerated when you save your profile. Tailoring can link job requirements to individual skills, qualifications, and experience bullets instead of treating your profile as one large text field.</p>
-        {#if data.profileEvidence.some((item) => item.sourceResumeId)}
-          <p class="fine-print">This profile retains a link to an imported resume. Individual entries may have been edited after import; the link records the source document, not independent verification of each claim.</p>
-        {:else}
-          <p class="fine-print">No imported source resume is linked to these profile records.</p>
-        {/if}
+        <p class="fine-print">Each fact keeps its source and confirmation history. Imported claims remain attributed to the source document; manual additions and edits are identified separately.</p>
         <div class="profile-evidence-list">
-          {#each data.profileEvidence.filter((item) => item.entryType !== 'experience') as evidence (evidence.id)}
+          {#each data.profileEvidence as evidence (evidence.id)}
             <article class="profile-evidence-record">
               <div>
                 <span class="profile-evidence-section">{evidence.section}</span>
                 <small>{evidence.entryType.replaceAll('_', ' ')}</small>
               </div>
               <p>{evidence.sourceText}</p>
-              <small>Record fingerprint · {evidence.evidenceHash.slice(0, 12)}</small>
+              <div class="profile-evidence-provenance">
+                <small>{evidence.origin === 'resume_import' ? 'Imported from resume' : 'Added manually'}</small>
+                <small>{evidence.verificationStatus === 'updated_after_confirmation' ? 'Edited after initial confirmation' : 'Confirmed'}</small>
+                <small>Confirmed {evidence.confirmedAt.slice(0, 10)}</small>
+              </div>
+              <small>Evidence fingerprint · {evidence.evidenceHash.slice(0, 12)}</small>
             </article>
           {/each}
         </div>
@@ -407,7 +407,10 @@
   {#if profileDraft && reviewStage === 'edit'}
     <section class="panel section" id="profile-draft">
       <p class="eyebrow">STEP 1 OF 2 · EDIT EXTRACTED DETAILS</p>
-      <h2>Review your profile details</h2>
+      <div class="profile-draft-title">
+        <h2>Review your profile details</h2>
+        <Badge tone="warning">{activeResumeId === 'manual' ? 'Manual draft · not confirmed' : 'Extracted · not verified'}</Badge>
+      </div>
       <p class="muted">{extractionLabel}. Check the candidate details and each section. Correct errors, remove irrelevant information, and add anything the parser missed. Empty sections are allowed.</p>
       <form class="compact-form" onsubmit={openFinalReview}>
         <label for="profile-name">Full name</label>
@@ -608,6 +611,10 @@
 .profile-evidence-section { color: var(--mx-text); font-size: 11px; font-weight: 700; text-transform: capitalize; }
 .profile-evidence-record p { margin: 0; color: var(--mx-text); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .profile-evidence-record small { color: var(--mx-muted); font-size: 10px; text-transform: capitalize; }
+.profile-evidence-provenance { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+.profile-evidence-provenance small { color: var(--mx-accent-strong); font-weight: 650; text-transform: none; }
+.profile-draft-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; }
+.profile-draft-title h2 { margin: 0; }
 
 .profile-collection-sections { display: grid; gap: 13px; padding-top: 12px; border-top: 1px solid var(--mx-border); }
   .profile-collection-sections > h3 { margin: 3px 0 -4px; font-size: 14px; }
