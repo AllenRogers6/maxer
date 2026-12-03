@@ -29,7 +29,7 @@
     {id:'jobs.decorate',label:'Extend job cards',description:'Add badges or display-only score adjustments.'},
     {id:'applications.read',label:'Read application data',description:'Read limited application status and employer details.'},
     {id:'planner.read',label:'Read planner summaries',description:'Read upcoming planner item titles, types, dates, and completion state.'},
-    {id:'networking.read',label:'Read networking summaries',description:'Read contact names, organizations, relationship type, status, and follow-up dates; never private notes or direct contact details.'},
+    {id:'networking.read',label:'Read networking summaries',description:'Read contact names, organizations, roles, relationship type, status, and follow-up/last-contacted dates; never private notes or direct contact details.'},
     {id:'storage',label:'Plugin storage',description:'Store small JSON settings in a plugin-specific namespace.'}
   ];
   const starterCode = `Maxer.registerPage({
