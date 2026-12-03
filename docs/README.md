@@ -19,6 +19,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Topic | Guide |
 | --- | --- |
 | First-run setup and profile onboarding | [First-run onboarding](first-run-onboarding.md) |
+| Saved search/recommendation profiles and encrypted profile sync | [Personalization and workspace migration](workspace-migration.md) |
 | Career assessment, occupational fit, and learning resources | [Find My Career](find-my-career.md) |
 | Discovery matching and freshness | [Discovery intelligence](discovery-intelligence.md) |
 | Labor-market indicators | [Labor-market insights](labor-market-insights.md) |
@@ -41,6 +42,7 @@ This index is the maintained entry point for project documentation. Prefer impro
 | Live provider verification | [Live source verification](live-source-verification.md) |
 | Independent-database clusters | [Distributed sharding](distributed-sharding.md) |
 | Backup and restore | [Backup and restore](backup-restore.md) |
+| Portable encrypted workspace migration | [Workspace migration](workspace-migration.md) |
 | Database encryption | [Database at-rest encryption](security/database-at-rest-encryption.md) |
 | Linux desktop keyring setup | [Linux keyring setup](security/linux-keyring-setup.md) |
 | Bundled geographic reference data | [Offline geographic data](../data/README.md) |
