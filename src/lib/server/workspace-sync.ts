@@ -101,6 +101,10 @@ function parsePayload(value: Buffer): z.infer<typeof payloadSchema> {
   if (new Set(result.data.deletions.map((item) => item.id)).size !== result.data.deletions.length) {
     throw new WorkspaceSyncError('The sync bundle contains duplicate profile deletion records.');
   }
+  const profileIds = new Set(result.data.profiles.map((profile) => profile.id));
+  if (result.data.deletions.some((deletion) => profileIds.has(deletion.id))) {
+    throw new WorkspaceSyncError('A sync bundle cannot contain the same profile as both active and deleted.');
+  }
   return result.data;
 }
 
