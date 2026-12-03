@@ -16,7 +16,7 @@ export interface NavigationGroup {
   items: readonly NavigationItem[];
 }
 
-export const PRIMARY_NAVIGATION = [
+export const PRIMARY_NAVIGATION: readonly NavigationItem[] = [
   { id: 'jobs', href: '/', label: 'Jobs', icon: 'work', iconKey: 'jobs', exact: true },
   { id: 'decisions', href: '/job-decisions', label: 'Decisions', icon: 'checklist' },
   { id: 'career', href: '/career-finder', label: 'Find My Career', icon: 'insights', iconKey: 'insights' },
@@ -28,9 +28,9 @@ export const PRIMARY_NAVIGATION = [
   },
   { id: 'sources', href: '/sources', label: 'Sources', icon: 'travel_explore', iconKey: 'sources' },
   { id: 'preferences', href: '/preferences', label: 'Preferences', icon: 'settings', iconKey: 'settings' }
-] as const satisfies readonly NavigationItem[];
+];
 
-export const MANAGEMENT_NAVIGATION = [
+export const MANAGEMENT_NAVIGATION: readonly NavigationGroup[] = [
   {
     id: 'activity',
     label: 'ACTIVITY',
@@ -70,9 +70,9 @@ export const MANAGEMENT_NAVIGATION = [
       { id: 'diagnostics', href: '/diagnostics', label: 'System diagnostics' }
     ]
   }
-] as const satisfies readonly NavigationGroup[];
+];
 
-export const MOBILE_NAVIGATION = [
+export const MOBILE_NAVIGATION: readonly NavigationItem[] = [
   { id: 'jobs', href: '/', label: 'Jobs', icon: 'work', iconKey: 'jobs', exact: true },
   { id: 'applications', href: '/applications', label: 'Apps', icon: 'assignment', iconKey: 'applications', activePaths: ['/application-sessions'] },
   { id: 'needs-you', href: '/needs-you', label: 'Needs you', icon: 'inbox' },
@@ -82,7 +82,7 @@ export const MOBILE_NAVIGATION = [
     activePaths: ['/resume-builder', '/cv-studio', '/tailor', '/cover-letters']
   },
   { id: 'preferences', href: '/preferences', label: 'Settings', icon: 'settings', iconKey: 'settings' }
-] as const satisfies readonly NavigationItem[];
+];
 
 function matchesPath(pathname: string, path: string): boolean {
   return path === '/'
