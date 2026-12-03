@@ -11,6 +11,7 @@ import { configureDatabase } from './database-key.mjs';
 const script = fileURLToPath(new URL('./workspace-transfer.mjs', import.meta.url));
 const passphrase = 'transfer passphrase with enough entropy';
 const targetKey = 'a'.repeat(64);
+const sourceKey = 'd'.repeat(64);
 
 function run(command, directory, extraEnv = {}) {
   return spawnSync(process.execPath, [script, command[0], command[1]], {
@@ -51,10 +52,15 @@ test('portable workspace transfer rekeys the database and encrypts workspace fil
   database.prepare('INSERT INTO sessions (token_hash, owner_id, created_at, expires_at) VALUES (?, 1, ?, ?)').run('source-session-token-hash', new Date().toISOString(), new Date(Date.now() + 3600000).toISOString());
   database.prepare('INSERT INTO login_attempts (identifier, attempts) VALUES (?, ?)').run('source-login-attempt', 3);
   database.prepare('INSERT INTO sample_workspace_data (id, value) VALUES (?, ?)').run('1', 'private-workspace-record');
+  database.pragma("cipher = 'sqlcipher'");
+  database.pragma('legacy = 4');
+  database.rekey(Buffer.from(sourceKey, 'hex'));
+  assert.equal(database.pragma('integrity_check', { simple: true }), 'ok');
   database.close();
 
   try {
-    const exported = run(['export', bundle], source);
+    assert.notEqual(readFileSync(join(source, 'maxer.sqlite')).subarray(0, 16).toString(), 'SQLite format 3\\0');
+    const exported = run(['export', bundle], source, { MAXER_DATABASE_KEY: sourceKey });
     assert.equal(exported.status, 0, exported.stderr || exported.stdout);
     const publicManifest = JSON.parse(readFileSync(join(bundle, 'manifest.json'), 'utf8'));
     assert.equal(publicManifest.format, 'maxer-portable-workspace');
