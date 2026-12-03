@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#F6F7F8" />
+    <meta name="theme-color" content="#F3F6F4" />
     <script id="maxer-theme-bootstrap" nonce="%sveltekit.nonce%">
     (() => {
       const root = document.documentElement;
@@ -36,9 +36,9 @@
       } catch {
         root.dataset.iconStyle = 'rounded';
       }
-      const defaults = { accent: '#0D9488', background: '#F6F7F8', surface: '#FFFFFF', surfaceMuted: '#F0F2F4', text: '#1B252E', muted: '#5D6974', border: '#DCE2E7' };
+      const defaults = { accent: '#0A786B', background: '#F3F6F4', surface: '#FFFFFF', surfaceMuted: '#EDF2EF', text: '#172B25', muted: '#53675F', border: '#D8E2DC' };
       const presets = {
-        teal: '#0D9488', ocean: '#2563EB', forest: '#23835B', violet: '#7656C8',
+        teal: '#0A786B', ocean: '#2563EB', forest: '#23835B', violet: '#7656C8',
         rose: '#C34F74', cobalt: '#3B5CCC', mint: '#15846B', amber: '#A16207',
         coral: '#C65D42', plum: '#8B5CF6', graphite: '#475569', ruby: '#B93854'
       };
@@ -108,12 +108,12 @@
             }
           : {
               ...defaults, accent: presets[preset],
-              background: dark ? '#13191E' : '#F6F7F8',
+              background: dark ? '#13191E' : '#F3F6F4',
               surface: dark ? '#1C252C' : '#FFFFFF',
-              surfaceMuted: dark ? '#25313A' : '#F0F2F4',
-              text: dark ? '#E7EDF2' : '#1B252E',
-              muted: dark ? '#ABB8C3' : '#5D6974',
-              border: dark ? '#34424D' : '#DCE2E7'
+              surfaceMuted: dark ? '#25313A' : '#EDF2EF',
+              text: dark ? '#E7EDF2' : '#172B25',
+              muted: dark ? '#ABB8C3' : '#53675F',
+              border: dark ? '#34424D' : '#D8E2DC'
             };
         const surfaces = [selected.background, selected.surface, selected.surfaceMuted];
         const text = ensureContrastOnAll(selected.text, surfaces);
