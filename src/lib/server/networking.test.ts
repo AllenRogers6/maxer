@@ -113,7 +113,7 @@ describe('networking contacts', () => {
       .get(created.id)).toEqual({ count: 0 });
   });
 
-  it('links an interaction only to an application in the same workspace', () => {
+  it('links interactions to existing workspace applications', () => {
     const job = addManualJob({
       title: 'Technical Support Specialist',
       employerName: 'Northstar Systems',
