@@ -19,6 +19,11 @@ const run = (command, args, cwd = root) => {
 };
 
 run('npm', ['run', 'build']);
+for (const font of ['MaterialSymbolsRounded.woff2', 'MaterialSymbolsOutlined.woff2', 'MaterialSymbolsSharp.woff2']) {
+  if (!existsSync(join(root, 'build', 'client', 'fonts', 'generated', font))) {
+    throw new Error('The Windows Electron package is missing its bundled Material Symbols font: ' + font);
+  }
+}
 run('npm', ['run', 'desktop:bundle-worker']);
 run(process.execPath, ['scripts/prepare-desktop-runtime.mjs', '--target=win32-x64']);
 
