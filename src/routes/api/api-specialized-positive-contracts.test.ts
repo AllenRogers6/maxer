@@ -900,17 +900,17 @@ describe('remaining API route contracts', () => {
     expect(response.headers.get('cache-control')).toContain('no-store');
   });
 
-  it('creates a short-lived guest session with secure cookie attributes', async () => {
+  it('rejects a temporary guest profile when a permanent owner account already exists', async () => {
     const cookieWrites: Array<[string, string, Record<string, unknown>]> = [];
     const response = await postGuestSession({
-      cookies: { set: (name: string, value: string, options: Record<string, unknown>) => cookieWrites.push([name, value, options]) }
+      cookies: {
+        get: () => undefined,
+        set: (name: string, value: string, options: Record<string, unknown>) => cookieWrites.push([name, value, options])
+      }
     } as never);
-    assertSuccessful(response, 'guest session POST');
-    expect(await response.json()).toEqual({ ok: true, guest: true });
-    expect(cookieWrites).toHaveLength(1);
-    expect(cookieWrites[0]?.[0]).toBe('maxer_guest');
-    expect(cookieWrites[0]?.[1]).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(cookieWrites[0]?.[2]).toMatchObject({ path: '/', httpOnly: true, sameSite: 'strict', maxAge: 7200 });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: 'A local account already exists. Sign in to that account instead.' });
+    expect(cookieWrites).toHaveLength(0);
   });
 
   it('rewrites a confirmed resume section through the consented local-AI boundary', async () => {
