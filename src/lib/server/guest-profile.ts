@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { uptime } from 'node:os';
 
 const MARKER_NAME = '.maxer-guest-profile.json';
-const BOOT_TIME_TOLERANCE_MS = 120_000;
+const BOOT_TIME_TOLERANCE_MS = 10_000;
 const PRESERVED_FILES = new Set([
   '.database-bootstrap.lock',
   'database-key.enc',

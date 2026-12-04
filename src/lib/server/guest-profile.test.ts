@@ -52,7 +52,7 @@ describe('temporary guest profile lifecycle', () => {
     expect(cleanupGuestProfileAfterRestart(directory, 2_000_000)).toBe(false);
   });
 
-  it('does not delete files while the same OS boot is still running', () => {
+  it('does not delete a profile when boot-time estimates differ by less than ten seconds', () => {
     const directory = temporaryDirectory();
     writeGuestProfileMarker(directory, 'd'.repeat(43), 1_000_000);
     writeFileSync(join(directory, 'maxer.sqlite'), 'temporary workspace');

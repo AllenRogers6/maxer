@@ -44,9 +44,11 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
 export async function updateOwnerPassword(password: string): Promise<void> {
   const passwordHash = await hashPassword(password);
   const client = getDatabase().sqlite;
-  const update = client.prepare('UPDATE owners SET password_hash = ? WHERE id = 1').run(passwordHash);
-  if (update.changes !== 1) throw new Error('The temporary profile owner could not be updated.');
-  client.prepare('DELETE FROM login_attempts WHERE id = 1').run();
+  client.transaction(() => {
+    const update = client.prepare('UPDATE owners SET password_hash = ? WHERE id = 1').run(passwordHash);
+    if (update.changes !== 1) throw new Error('The temporary profile owner could not be updated.');
+    client.prepare('DELETE FROM login_attempts WHERE id = 1').run();
+  })();
 }
 
 export async function createOwner(password: string): Promise<void> {
