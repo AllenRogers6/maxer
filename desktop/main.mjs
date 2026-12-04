@@ -381,7 +381,7 @@ async function startServer() {
 
   // Avoid probing `/`: its SSR loaders perform database-backed work and can be
   // slower than the readiness window even after the HTTP server is listening.
-  const readinessUrl = new URL('/desktop-ready.txt', origin).toString();
+  const readinessUrl = new URL('/api/auth/status', origin).toString();
   await waitForHttpServer(readinessUrl, serverProcess, { shouldStop: () => quitting });
 
   if (quitting) throw new Error('Maxer is shutting down.');

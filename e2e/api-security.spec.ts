@@ -19,7 +19,7 @@ const publicAuthOperations = new Map([
   ['POST /api/auth/setup', 'First-run owner bootstrap validates password confirmation and rejects repeat setup.'],
   ['POST /api/auth/login', 'Password-authenticated login issues a new owner session.'],
   ['POST /api/auth/logout', 'Logout only revokes the presented session and clears authentication cookies.'],
-  ['POST /api/auth/guest', 'Creates a restricted guest session with no owner privileges.']
+  ['POST /api/auth/guest', 'Creates a boot-scoped temporary owner workspace only when no permanent account exists.']
 ]);
 
 function walk(directory: string): string[] {
@@ -186,18 +186,32 @@ test.describe('intentional public authentication endpoints', () => {
     expect(typeof status.initialized).toBe('boolean');
   });
 
-  test('guest access creates a restricted guest session, not an owner session', async ({ request }) => {
+  test('guest mode creates a temporary workspace and can promote it without losing access', async ({ request }) => {
     const response = await request.post('/api/auth/guest', {
       headers: { origin: localOrigin }
     });
     expect(response.status()).toBe(200);
     expect(await response.json()).toEqual({ ok: true, guest: true });
-    const cookie = response.headers()['set-cookie'] ?? '';
-    expect(cookie).toContain('maxer_guest=');
-    expect(cookie.toLowerCase()).toContain('httponly');
-    expect(cookie.toLowerCase()).toContain('samesite=strict');
+    const guestCookie = response.headers()['set-cookie'] ?? '';
+    expect(guestCookie).toContain('maxer_guest=');
+    expect(guestCookie).toContain('maxer_session=');
+    expect(guestCookie.toLowerCase()).toContain('httponly');
+    expect(guestCookie.toLowerCase()).toContain('samesite=strict');
 
-    const ownerData = await request.get('/api/jobs');
-    expect(ownerData.status(), 'a guest cookie must not grant owner API access').toBe(401);
+    const temporaryWorkspace = await request.get('/api/jobs');
+    expect(temporaryWorkspace.status(), 'the temporary profile can use normal workspace APIs').toBe(200);
+
+    const password = 'temporary-profile-test-password';
+    const promote = await request.post('/api/auth/setup', {
+      headers: { origin: localOrigin },
+      data: { password, confirmPassword: password }
+    });
+    expect(promote.status()).toBe(200);
+    const permanentCookie = promote.headers()['set-cookie'] ?? '';
+    expect(permanentCookie).toContain('maxer_session=');
+    expect(permanentCookie).toContain('maxer_guest=;');
+
+    const permanentWorkspace = await request.get('/api/jobs');
+    expect(permanentWorkspace.status(), 'password promotion preserves the workspace session').toBe(200);
   });
 });

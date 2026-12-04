@@ -123,7 +123,7 @@ describe('application UI consistency', () => {
     expect(runtimeTheme).toContain('export function buildThemeVariables');
   });
 
-  it('uses one token owner for static fallbacks and keeps guest preview theme-aware', () => {
+  it('uses one token owner for static fallbacks and styles temporary-profile conversion', () => {
     expect(designStyles).toContain('--mx-background: #F3F6F4');
     expect(appStyles).not.toMatch(/--mx-[\w-]+\s*:/);
     expect(appStyles).not.toMatch(/color-scheme:\s*light/);
@@ -133,11 +133,11 @@ describe('application UI consistency', () => {
     expect(designStyles).toContain('.back-to-top {');
     expect(themeOverrides).not.toMatch(/--mx-[\w-]+\s*:/);
     expect((themeOverrides.match(/:root\s*\{/g) ?? [])).toHaveLength(0);
-    expect(homePage).toContain('class:guest-mode={data.guest}');
-    expect(homePage).not.toMatch(/\.guest-demo\s*\{/);
+    expect(homePage).toContain('data.claimingGuest ? \'Keep this profile\'');
+    expect(homePage).toContain('Set a password to keep this workspace');
     expect(themeOverrides).toContain('.auth-shell.guest-mode .auth-card');
-    expect(themeOverrides).toContain('.guest-demo-list article');
-    expect(themeOverrides.match(/\.guest-demo\s*\{\s*display:\s*grid/g)).toHaveLength(1);
+    expect(layout).toContain('Temporary profile — this workspace is cleared when your computer restarts.');
+    expect(layout).toContain('Set a password to keep it');
   });
 
   it('places application controls inside their destination pages instead of the global shell', () => {

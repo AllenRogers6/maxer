@@ -59,7 +59,7 @@ process.once('SIGHUP',()=>void shutdown(0));
 async function waitForServerReady() {
   const port = Number(process.env.PORT ?? 4173);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid Maxer server port.');
-  const url = 'http://127.0.0.1:' + port + '/desktop-ready.txt';
+  const url = 'http://127.0.0.1:' + port + '/api/auth/status';
   const deadline = Date.now() + 45_000;
   while (!stopping && Date.now() < deadline) {
     try {
@@ -74,10 +74,10 @@ async function waitForServerReady() {
 startChild([resolve(root,'scripts/start.mjs')],'server');
 void waitForServerReady().then(async () => {
   if (stopping) return;
-  process.stderr.write('Maxer web server is ready. Starting the background worker after the UI.\\n');
+  process.stderr.write('Maxer database is ready. Starting the background worker after the UI.\n');
   await delay(2500);
   if (!stopping) startChild([resolve(root,'worker.mjs')],'worker');
 }).catch(error => {
-  process.stderr.write('Maxer worker startup gate failed: ' + (error instanceof Error ? error.message : String(error)) + '\\n');
+  process.stderr.write('Maxer worker startup gate failed: ' + (error instanceof Error ? error.message : String(error)) + '\n');
   void shutdown(1);
 });
