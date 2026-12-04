@@ -56,5 +56,28 @@ process.once('SIGINT',()=>void shutdown(0));
 process.once('SIGTERM',()=>void shutdown(0));
 process.once('SIGHUP',()=>void shutdown(0));
 
+async function waitForServerReady() {
+  const port = Number(process.env.PORT ?? 4173);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid Maxer server port.');
+  const url = 'http://127.0.0.1:' + port + '/desktop-ready.txt';
+  const deadline = Date.now() + 45_000;
+  while (!stopping && Date.now() < deadline) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(500) });
+      if (response.ok) return;
+    } catch { /* The HTTP server is still starting. */ }
+    await delay(150);
+  }
+  if (!stopping) throw new Error('Maxer web server did not become ready before the startup deadline.');
+}
+
 startChild([resolve(root,'scripts/start.mjs')],'server');
-startChild([resolve(root,'worker.mjs')],'worker');
+void waitForServerReady().then(async () => {
+  if (stopping) return;
+  process.stderr.write('Maxer web server is ready. Starting the background worker after the UI.\\n');
+  await delay(2500);
+  if (!stopping) startChild([resolve(root,'worker.mjs')],'worker');
+}).catch(error => {
+  process.stderr.write('Maxer worker startup gate failed: ' + (error instanceof Error ? error.message : String(error)) + '\\n');
+  void shutdown(1);
+});
