@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const sourceDir = join(root, 'static', 'fonts', '.source');
 const outputDir = join(root, 'static', 'fonts', 'generated');
-const GENERATOR_VERSION = 2;
+const GENERATOR_VERSION = 3;
 const sources = [
   {
     id: 'cjkJp', name: 'NotoSansCJKjp-VF.ttf',
@@ -51,6 +51,29 @@ const sources = [
     version: '18.0',
     url: 'https://www.unicode.org/Public/18.0.0/emoji/emoji-test.txt',
     sha256: '8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a'
+  }
+];
+const iconFontSources = [
+  {
+    id: 'symbolsRounded', name: 'material-symbols-rounded-latin-400-normal.woff2',
+    output: 'MaterialSymbolsRounded.woff2',
+    commit: '5a72889057f592bb0659629e38337359f94d53b2',
+    url: 'https://raw.githubusercontent.com/fontsource/font-files/5a72889057f592bb0659629e38337359f94d53b2/fonts/icons/material-symbols-rounded/files/material-symbols-rounded-latin-400-normal.woff2',
+    gitBlobSha: '49c5a8eebae4526e30424c7552c44156b56d23e6'
+  },
+  {
+    id: 'symbolsOutlined', name: 'material-symbols-outlined-latin-400-normal.woff2',
+    output: 'MaterialSymbolsOutlined.woff2',
+    commit: '5a72889057f592bb0659629e38337359f94d53b2',
+    url: 'https://raw.githubusercontent.com/fontsource/font-files/5a72889057f592bb0659629e38337359f94d53b2/fonts/icons/material-symbols-outlined/files/material-symbols-outlined-latin-400-normal.woff2',
+    gitBlobSha: 'a1b0209dab996b4258511b6a5c9d518b1c80837c'
+  },
+  {
+    id: 'symbolsSharp', name: 'material-symbols-sharp-latin-400-normal.woff2',
+    output: 'MaterialSymbolsSharp.woff2',
+    commit: '5a72889057f592bb0659629e38337359f94d53b2',
+    url: 'https://raw.githubusercontent.com/fontsource/font-files/5a72889057f592bb0659629e38337359f94d53b2/fonts/icons/material-symbols-sharp/files/material-symbols-sharp-latin-400-normal.woff2',
+    gitBlobSha: 'd079d4f59d74024cc24fc35b0ac5375e7ca9c10a'
   }
 ];
 const outputs = [
@@ -104,6 +127,13 @@ async function generatedAssetsAreCurrent() {
       if ((source.sha256 && manifest.sources?.[source.id]?.sha256 !== source.sha256) ||
           (source.gitBlobSha && manifest.sources?.[source.id]?.gitBlobSha !== source.gitBlobSha)) return false;
     }
+    if (!manifest.iconFonts || Object.keys(manifest.iconFonts).length !== iconFontSources.length) return false;
+    for (const source of iconFontSources) {
+      const bytes = await readFile(join(outputDir, source.output));
+      const expected = manifest.iconFonts[source.output]?.sha256;
+      if (bytes.length <= 100_000 || manifest.iconFonts[source.output]?.gitBlobSha !== source.gitBlobSha ||
+          !expected || createHash('sha256').update(bytes).digest('hex') !== expected) return false;
+    }
     for (const name of outputs) {
       const bytes = await readFile(join(outputDir, name));
       const expected = manifest.outputs?.[name]?.sha256;
@@ -136,6 +166,19 @@ async function main() {
     const details = (result.stderr || result.stdout || '').trim();
     throw new Error('PDF font asset generation failed. Install dependencies with "python -m pip install -r requirements-pdf-fonts.txt". ' + details);
   }
+  const generatedIconFonts = {};
+  const downloadedIconFonts = await Promise.all(iconFontSources.map(download));
+  for (let index = 0; index < iconFontSources.length; index++) {
+    const source = iconFontSources[index];
+    const bytes = await readFile(downloadedIconFonts[index]);
+    if (bytes.length <= 100_000) throw new Error('Material Symbols font preparation did not produce a valid ' + source.output + '.');
+    await writeFile(join(outputDir, source.output), bytes);
+    generatedIconFonts[source.output] = {
+      bytes: bytes.length,
+      gitBlobSha: source.gitBlobSha,
+      sha256: createHash('sha256').update(bytes).digest('hex')
+    };
+  }
   const generated = {};
   for (const name of outputs) {
     const bytes = await readFile(join(outputDir, name));
@@ -151,6 +194,8 @@ async function main() {
     }])),
     cjkUnicodeCoverage: 'Separate mapped Han, kana, Hangul, Bopomofo, Box Drawing, punctuation and fullwidth regional faces for Japanese, Simplified Chinese, Traditional Chinese and Korean',
     emojiCoverage: 'Shaped, color Unicode 18.0 fully-qualified RGI emoji grapheme clusters rendered through Pillow RAQM/HarfBuzz from Noto Color Emoji',
+    iconFontSource: 'Fontsource Material Symbols; upstream commit 5a72889057f592bb0659629e38337359f94d53b2',
+    iconFonts: generatedIconFonts,
     outputs: generated
   }, null, 2) + '\n');
   process.stdout.write((result.stdout || 'Prepared regional CJK and shaped color emoji assets.') + '\n');
