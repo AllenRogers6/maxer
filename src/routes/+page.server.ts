@@ -71,6 +71,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
     initialized: ownerExists(),
     authenticated,
     guest: locals.guest,
+    claimingGuest: Boolean(locals.guest && url.searchParams.get('setup') === 'account'),
     sources,
     searchSources,
     preferences,

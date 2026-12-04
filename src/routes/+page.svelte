@@ -18,7 +18,6 @@
   let password = '';
   let confirmPassword = '';
   let showPassword = false;
-  let guestPreviewTab: 'jobs' | 'applications' | 'career' | 'documents' = 'jobs';
   let authError = '';
   let working = false;
   let notice = '';
@@ -720,23 +719,19 @@
     } finally { working = false; }
   }
 
-  async function leaveGuest() {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
-    location.assign('/?setup=account');
-  }
-
   async function submitAuth(event: SubmitEvent) {
     event.preventDefault();
     authError = '';
-    if (!data.initialized && password !== confirmPassword) { authError = 'Passwords do not match.'; return; }
+    const creatingAccount = !data.initialized || data.claimingGuest;
+    if (creatingAccount && password !== confirmPassword) { authError = 'Passwords do not match.'; return; }
     working = true;
     try {
-      const response = await fetch(data.initialized ? '/api/auth/login' : '/api/auth/setup', {
+      const response = await fetch(creatingAccount ? '/api/auth/setup' : '/api/auth/login', {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ password, ...(!data.initialized ? { confirmPassword } : {}) })
+        body: JSON.stringify({ password, ...(creatingAccount ? { confirmPassword } : {}) })
       });
       const result = await response.json() as { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Authentication failed.');
@@ -749,7 +744,7 @@
 
       password = '';
       confirmPassword = '';
-      if (!data.initialized) await applyFirstRunSetup();
+      if (!data.initialized && !data.claimingGuest) await applyFirstRunSetup();
       await invalidateAll();
       if (!data.authenticated) throw new Error('The session was created, but the workspace did not unlock. Refresh Maxer and try again.');
     } catch (error) {
@@ -1012,95 +1007,42 @@
   {/snippet}
 </Dialog>
 
-{#if !data.authenticated}
+{#if !data.authenticated || data.claimingGuest}
   <main class="auth-shell" class:guest-mode={data.guest}>
     <section class="auth-card">
-      {#if data.guest}
-        <div class="guest-intro">
-          <div class="brand-mark">M</div>
-          <p class="eyebrow">TEMPORARY GUEST SESSION · READ-ONLY PREVIEW</p>
-          <h1>Explore Maxer.</h1>
-          <p class="muted">This preview uses sample information only. It cannot read, modify, or reveal another person's local workspace. Guest changes are not saved.</p>
-          <div class="guest-actions">
-            {#if data.initialized}
-              <button class="primary" type="button" onclick={leaveGuest}>Sign in to existing account</button>
-            {:else}
-              <button class="primary" type="button" onclick={leaveGuest}>Create local account</button>
-              <button class="secondary" type="button" onclick={leaveGuest}>Leave guest mode</button>
-            {/if}
-          </div>
+      <div class="brand-mark">M</div>
+      <p class="eyebrow">{data.claimingGuest ? 'TEMPORARY LOCAL PROFILE' : 'PRIVATE JOB SEARCH WORKSPACE'}</p>
+      <h1>{data.claimingGuest ? 'Keep this profile' : data.initialized ? 'Welcome back' : 'Set up Maxer'}</h1>
+      <p class="muted">
+        {data.claimingGuest
+          ? 'Set a password to keep this workspace after restarting your computer. Until then, Maxer will clear this profile when Windows restarts.'
+          : data.initialized
+            ? 'Unlock your local job-search workspace.'
+            : 'Create the local owner password. Maxer does not create an online account.'}
+      </p>
+      <form onsubmit={submitAuth}>
+        <label for="password">{data.initialized && !data.claimingGuest ? 'Password' : 'Create a password'}</label>
+        <div class="password-input-row">
+          <input id="password" type={showPassword ? 'text' : 'password'} bind:value={password} minlength={data.initialized && !data.claimingGuest ? 1 : 12} maxlength="1024" autocomplete={data.initialized && !data.claimingGuest ? 'current-password' : 'new-password'} required />
+          <button class="password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onclick={() => showPassword = !showPassword}><Icon name={showPassword ? 'visibility_off' : 'visibility'} size={18} /><span class="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span></button>
         </div>
-        <section class="guest-demo" aria-label="Sample Maxer workspace">
-          <div class="guest-demo-heading">
-            <div><p class="eyebrow">SAMPLE WORKSPACE</p><h2>Today at a glance</h2></div>
-            <span class="guest-sample-label">Example data</span>
-          </div>
-          <div class="guest-stats">
-            <article><strong>12</strong><span>Sample opportunities</span></article>
-            <article><strong>3</strong><span>Applications tracked</span></article>
-            <article><strong>2</strong><span>Documents prepared</span></article>
-            <article><strong>4</strong><span>Career milestones</span></article>
-          </div>
-          <nav class="guest-tabs" aria-label="Guest preview sections">
-            <button type="button" class:active={guestPreviewTab === 'jobs'} onclick={() => guestPreviewTab = 'jobs'}>Jobs</button>
-            <button type="button" class:active={guestPreviewTab === 'applications'} onclick={() => guestPreviewTab = 'applications'}>Applications</button>
-            <button type="button" class:active={guestPreviewTab === 'career'} onclick={() => guestPreviewTab = 'career'}>Career path</button>
-            <button type="button" class:active={guestPreviewTab === 'documents'} onclick={() => guestPreviewTab = 'documents'}>Documents</button>
-          </nav>
-          {#if guestPreviewTab === 'jobs'}
-            <div class="guest-demo-list">
-              <article><div><strong>Junior Software Developer</strong><span>Northstar Example Labs · Minneapolis, MN · Hybrid</span></div><b>82% match</b></article>
-              <article><div><strong>IT Support Specialist</strong><span>Lakeview Sample Systems · Bloomington, MN · On-site</span></div><b>76% match</b></article>
-              <article><div><strong>Security Operations Analyst</strong><span>Example Signal Group · Remote · United States</span></div><b>71% match</b></article>
-            </div>
-          {:else if guestPreviewTab === 'applications'}
-            <div class="guest-demo-list">
-              <article><div><strong>Junior Developer</strong><span>Example Labs · Interview scheduled</span></div><b>Interview</b></article>
-              <article><div><strong>Help Desk Technician</strong><span>Sample Support Co. · Application submitted</span></div><b>Submitted</b></article>
-              <article><div><strong>Security Analyst Intern</strong><span>Mock Security Group · Draft in progress</span></div><b>Draft</b></article>
-            </div>
-          {:else if guestPreviewTab === 'career'}
-            <div class="guest-career">
-              <strong>Technology and cybersecurity pathway</strong>
-              <p>Explore entry-level roles, compare training requirements, and build evidence through practical projects.</p>
-              <div class="guest-progress"><span></span></div>
-              <small>Example progress · 3 of 5 milestones</small>
-            </div>
-          {:else}
-            <div class="guest-demo-list">
-              <article><div><strong>General resume</strong><span>Last edited · Sample date</span></div><b>Resume</b></article>
-              <article><div><strong>Junior Developer cover letter</strong><span>Draft · Example employer</span></div><b>Draft</b></article>
-            </div>
-          {/if}
-          <p class="fine-print">All names, match scores, and activity shown here are illustrative, not live job data.</p>
-        </section>
-      {:else}
-        <div class="brand-mark">M</div>
-        <p class="eyebrow">PRIVATE JOB SEARCH WORKSPACE</p>
-        <h1>{data.initialized ? 'Welcome back' : 'Set up Maxer'}</h1>
-        <p class="muted">{data.initialized ? 'Unlock your local job-search workspace.' : 'Create the local owner password. Maxer does not create an online account.'}</p>
-        <form onsubmit={submitAuth}>
-          <label for="password">{data.initialized ? 'Password' : 'Create a password'}</label>
+        {#if !data.initialized || data.claimingGuest}
+          <label for="confirm-password">Confirm password</label>
           <div class="password-input-row">
-            <input id="password" type={showPassword ? 'text' : 'password'} bind:value={password} minlength={data.initialized ? 1 : 12} maxlength="1024" autocomplete={data.initialized ? 'current-password' : 'new-password'} required />
+            <input id="confirm-password" type={showPassword ? 'text' : 'password'} bind:value={confirmPassword} minlength="12" maxlength="1024" autocomplete="new-password" required />
             <button class="password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onclick={() => showPassword = !showPassword}><Icon name={showPassword ? 'visibility_off' : 'visibility'} size={18} /><span class="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span></button>
           </div>
-          {#if !data.initialized}
-            <label for="confirm-password">Confirm password</label>
-            <div class="password-input-row">
-              <input id="confirm-password" type={showPassword ? 'text' : 'password'} bind:value={confirmPassword} minlength="12" maxlength="1024" autocomplete="new-password" required />
-              <button class="password-toggle" type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onclick={() => showPassword = !showPassword}><Icon name={showPassword ? 'visibility_off' : 'visibility'} size={18} /><span class="sr-only">{showPassword ? 'Hide password' : 'Show password'}</span></button>
-            </div>
-            <small>Use at least 12 characters. The confirmation is checked before account creation.</small>
-          {/if}
-          {#if authError}<p class="error" role="alert">{authError}</p>{/if}
-          {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-          <button class="primary full" type="submit" disabled={working}>{working ? 'Please wait…' : data.initialized ? 'Unlock Maxer' : 'Create local account'}</button>
-        </form>
-        {#if !data.initialized}<a class="setup-link" href="/welcome">Run optional workspace setup first</a>{/if}
+          <small>Use at least 12 characters. The confirmation is checked before account creation.</small>
+        {/if}
+        {#if authError}<p class="error" role="alert">{authError}</p>{/if}
+        {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+        <button class="primary full" type="submit" disabled={working}>{working ? 'Please wait…' : data.claimingGuest ? 'Keep this profile' : data.initialized ? 'Unlock Maxer' : 'Create local account'}</button>
+      </form>
+      {#if !data.initialized}
+        <a class="setup-link" href="/welcome">Run optional workspace setup first</a>
         <button class="secondary full" type="button" onclick={startGuest} disabled={working}>Continue as guest</button>
-        <p class="fine-print">Your data stays in your local Maxer data directory unless you explicitly use an external service.</p>
       {/if}
+      <p class="fine-print">Your data stays in your local Maxer data directory unless you explicitly use an external service.</p>
     </section>
   </main>
 {:else}

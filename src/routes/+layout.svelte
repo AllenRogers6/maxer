@@ -303,6 +303,12 @@
 <svelte:window onkeydown={handleNavigationKeydown} />
 <a class="skip-link" href="#main-content">Skip to content</a>
 <ToastHost />
+{#if data.guest}
+  <aside class="guest-profile-banner" role="status">
+    <span>Temporary profile — this workspace is cleared when your computer restarts.</span>
+    <a href="/?setup=account">Set a password to keep it</a>
+  </aside>
+{/if}
 {#if data.authenticated && data.onboardingComplete}
   <NotificationBridge data={data} />
   <LocalAiSetupPrompt setupPending={data.localAiSetupPending} />

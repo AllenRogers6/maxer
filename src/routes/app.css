@@ -1285,3 +1285,4 @@ html[data-icon-style="sharp"] .mx-icon { font-family: "Material Symbols Sharp"; 
   .ai-wizard-recommendation { flex-direction: column; gap: 9px; }
   .ai-hardware-grid { grid-template-columns: 1fr; }
 }
+\n/* Temporary guest profile status banner. */\n.guest-profile-banner { position:relative; z-index:30; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px 18px; padding:9px 16px; border-bottom:1px solid var(--mx-border); background:var(--mx-surface-raised, var(--mx-surface)); color:var(--mx-text); font-size:12px; text-align:center; }\n.guest-profile-banner a { color:var(--mx-accent-strong); font-weight:750; text-decoration:underline; text-underline-offset:3px; }\n

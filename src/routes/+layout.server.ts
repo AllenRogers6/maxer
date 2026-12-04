@@ -10,9 +10,10 @@ import type { LayoutServerLoad } from './$types.js';
 
 export const load: LayoutServerLoad = ({ locals, url }) => {
   const authenticated = locals.ownerId !== null;
+  const claimingGuest = Boolean(locals.guest && url.pathname === '/' && url.searchParams.get('setup') === 'account');
   if (!authenticated && !locals.guest && !ownerExists() && url.pathname === '/' && url.searchParams.get('setup') !== 'account') throw redirect(303, '/welcome');
   const onboardingComplete = authenticated ? isOnboardingComplete() : false;
-  if (authenticated && !onboardingComplete && url.pathname !== '/onboarding' && !url.pathname.startsWith('/api/')) {
+  if (authenticated && !onboardingComplete && !claimingGuest && url.pathname !== '/onboarding' && !url.pathname.startsWith('/api/')) {
     throw redirect(303, '/onboarding');
   }
   if (authenticated && onboardingComplete && url.pathname === '/onboarding' && url.searchParams.get('edit') !== '1') {
@@ -22,8 +23,9 @@ export const load: LayoutServerLoad = ({ locals, url }) => {
   const preferences = authenticated ? getSearchPreferences() : null;
   return {
     authenticated,
+    guest: Boolean(locals.guest),
     onboardingComplete,
-    sessionIdleTimeoutMinutes: preferences?.sessionIdleTimeoutMinutes ?? 30,
+    sessionIdleTimeoutMinutes: locals.guest ? 0 : preferences?.sessionIdleTimeoutMinutes ?? 30,
     plugins: authenticated && onboardingComplete ? listEnabledCodePlugins() : [],
     browserNotificationsEnabled: authenticated && onboardingComplete && getNotificationSettings().browserEnabled,
     localAiSetupPending: authenticated && onboardingComplete && isLocalAiSetupPending(),

@@ -16,7 +16,7 @@ Automatic updates are opt-in. The setting is disabled when the installed platfor
 
 The local owner account is created after the optional setup. Account creation requires a password of at least 12 characters and a matching confirmation. Both fields can be revealed while typing. Maxer does not create an online account.
 
-Guest mode is a temporary, isolated, read-only preview. It displays illustrative sample opportunities, application stages, career progress, and document cards. It does not use the owner ID, read the owner's database records, or grant access to owner-only APIs. Guest changes are not saved; leave guest mode to create a local account or unlock an existing account.
+Guest mode creates a real, temporary local workspace with the same features as an owner workspace. Its database, documents, backups, and downloaded local assets persist when Maxer is closed and reopened, then are removed the next time the operating system starts. The OS-backed database encryption key and desktop configuration are retained. Use the temporary-profile banner to set a password and convert the workspace into a permanent local account before restarting the computer.
 
 ## Profile onboarding after account creation
 

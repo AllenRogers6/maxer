@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { randomBytes } from 'node:crypto';
 import { createOwner, createSession, ownerExists, revokeSession, sessionCookieName, sessionCookieOptions } from '#lib/server/auth.js';
 import { getDataDirectory } from '#lib/server/db/index.js';
-import { hasTemporaryGuestProfile, writeGuestProfileMarker } from '#lib/server/guest-profile.js';
+import { clearGuestProfileMarker, hasTemporaryGuestProfile, writeGuestProfileMarker } from '#lib/server/guest-profile.js';
 import type { RequestHandler } from './$types.js';
 
 export const POST: RequestHandler = async ({ cookies }) => {
@@ -27,10 +27,7 @@ export const POST: RequestHandler = async ({ cookies }) => {
     cookies.set(sessionCookieName(), createSession(), sessionCookieOptions());
     return json({ ok: true, guest: true });
   } catch (error) {
-    if (!initialized) {
-      const { clearGuestProfileMarker } = await import('#lib/server/guest-profile.js');
-      clearGuestProfileMarker(directory);
-    }
+    if (!initialized) clearGuestProfileMarker(directory);
     return json({ error: error instanceof Error ? error.message : 'Guest profile could not be started.' }, { status: 409 });
   }
 };
