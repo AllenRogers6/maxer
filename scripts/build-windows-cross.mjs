@@ -1,4 +1,4 @@
-import { cpSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -51,61 +51,60 @@ if (installers.length === 0 || !existsSync(join(outputDir, 'win-unpacked', 'Maxe
 }
 process.stdout.write('Windows x64 installer built: ' + installers.join(', ') + '\n');
 
-const stagingRoot = mkdtempSync(join(outputDir, '.windows-portable-cross-'));
-try {
-  const productionDependencies = join(stagingRoot, 'production-dependencies');
-  const bundleDir = join(stagingRoot, 'bundle');
-  mkdirSync(productionDependencies, { recursive: true });
-  mkdirSync(bundleDir, { recursive: true });
-  copyFileSync(join(root, 'package.json'), join(productionDependencies, 'package.json'));
-  copyFileSync(join(root, 'package-lock.json'), join(productionDependencies, 'package-lock.json'));
-  run('npm', ['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], productionDependencies);
+const electronAppDir = join(outputDir, 'win-unpacked');
+const executablePath = join(electronAppDir, 'Maxer.exe');
+const appArchivePath = join(electronAppDir, 'resources', 'app.asar');
+const embeddedNodePath = join(electronAppDir, 'resources', 'runtime', 'node.exe');
+if (!existsSync(executablePath) || !existsSync(appArchivePath) || !existsSync(embeddedNodePath)) {
+  throw new Error('The Windows portable archive requires Maxer.exe, resources/app.asar, and the embedded Node runtime.');
+}
 
-  for (const directory of ['build', 'src/lib', 'drizzle']) {
-    cpSync(join(root, directory), join(bundleDir, directory), { recursive: true });
-  }
-  cpSync(join(productionDependencies, 'node_modules'), join(bundleDir, 'node_modules'), { recursive: true });
-  cpSync(join(root, 'desktop-runtime'), join(bundleDir, 'runtime'), { recursive: true });
-  copyFileSync(join(root, 'package.json'), join(bundleDir, 'package.json'));
-  copyFileSync(join(root, 'worker.mjs'), join(bundleDir, 'worker.mjs'));
-  copyFileSync(join(root, 'release', 'README.txt'), join(bundleDir, 'README.txt'));
-  copyFileSync(join(root, 'release', 'Start-Maxer.cmd'), join(bundleDir, 'Start-Maxer.cmd'));
+writeFileSync(join(electronAppDir, 'Start-Maxer.cmd'), [
+  '@echo off',
+  'setlocal',
+  'cd /d "%~dp0"',
+  'if not exist "%~dp0Maxer.exe" (',
+  '  echo Maxer.exe was not found. Extract the complete archive before launching.',
+  '  pause',
+  '  exit /b 1',
+  ')',
+  'start "" "%~dp0Maxer.exe"',
+  ''
+].join('\\r\\n'), 'utf8');
+writeFileSync(join(electronAppDir, 'README.txt'), [
+  'MAXER FOR WINDOWS — PORTABLE ELECTRON BUILD',
+  '',
+  'Launch Maxer.exe directly, or double-click Start-Maxer.cmd.',
+  'Keep the complete extracted folder together; do not move Maxer.exe out of it.',
+  'The Electron application and embedded Node runtime are included.',
+  '',
+  'This build is unsigned. Windows SmartScreen may show an unknown-publisher warning.',
+  'Verify the ZIP against the SHA-256 checksum distributed with the release.',
+  '',
+  'Workspace data is stored in %LOCALAPPDATA%\\Maxer.',
+  ''
+].join('\\r\\n'), 'utf8');
 
-  const scriptsDir = join(bundleDir, 'scripts');
-  mkdirSync(scriptsDir, { recursive: true });
-  for (const file of [
-    'start.mjs',
-    'desktop.mjs',
-    'database-key.mjs',
-    'backup-restore-utils.mjs',
-    'backup.mjs',
-    'restore.mjs'
-  ]) {
-    copyFileSync(join(root, 'scripts', file), join(scriptsDir, file));
-  }
-
-  const archivePath = join(outputDir, 'maxer-windows-x64.zip');
-  const checksumPath = join(outputDir, 'SHA256SUMS-windows-portable');
-  const zipScript = [
-    'import hashlib, pathlib, sys, zipfile',
-    'root = pathlib.Path(sys.argv[1])',
-    'archive = pathlib.Path(sys.argv[2])',
-    'with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as output:',
-    '    for item in sorted(root.rglob("*")):',
-    '        if item.is_file():',
-    '            output.write(item, item.relative_to(root).as_posix())',
-    'digest = hashlib.sha256()',
-    'with archive.open("rb") as source:',
-    '    for chunk in iter(lambda: source.read(1024 * 1024), b""):',
-    '        digest.update(chunk)',
-    'pathlib.Path(sys.argv[3]).write_text(digest.hexdigest() + "  " + archive.name + "\\n", encoding="utf-8")'
-  ].join('\n');
-  run('python3', ['-c', zipScript, bundleDir, archivePath, checksumPath]);
-  if (!existsSync(archivePath) || !existsSync(checksumPath)) {
-    throw new Error('Windows x64 portable archive or checksum manifest was not generated.');
-  }
-  process.stdout.write('Windows x64 portable archive built: maxer-windows-x64.zip\n');
-  process.stdout.write('Windows x64 portable checksum manifest written.\n');
-} finally {
-  rmSync(stagingRoot, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
+const archivePath = join(outputDir, 'maxer-windows-x64.zip');
+const checksumPath = join(outputDir, 'SHA256SUMS-windows-portable');
+const zipScript = [
+  'import hashlib, pathlib, sys, zipfile',
+  'root = pathlib.Path(sys.argv[1])',
+  'archive = pathlib.Path(sys.argv[2])',
+  'with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as output:',
+  '    for item in sorted(root.rglob("*")):',
+  '        if item.is_file() and not item.is_symlink():',
+  '            output.write(item, item.relative_to(root).as_posix())',
+  'digest = hashlib.sha256()',
+  'with archive.open("rb") as source:',
+  '    for chunk in iter(lambda: source.read(1024 * 1024), b""):',
+  '        digest.update(chunk)',
+  'pathlib.Path(sys.argv[3]).write_text(digest.hexdigest() + "  " + archive.name + "\\\\n", encoding="utf-8")'
+].join('\\n');
+run('python3', ['-c', zipScript, electronAppDir, archivePath, checksumPath]);
+if (!existsSync(archivePath) || !existsSync(checksumPath)) {
+  throw new Error('Windows x64 Electron archive or checksum manifest was not generated.');
+}
+process.stdout.write('Windows x64 Electron portable archive built: maxer-windows-x64.zip\\n');
+process.stdout.write('Windows x64 portable checksum manifest written.\\n');
 }

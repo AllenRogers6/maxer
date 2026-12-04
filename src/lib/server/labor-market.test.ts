@@ -31,13 +31,18 @@ describe('BLS national labor-market feeds',()=>{
       'user-agent':'Maxer/0.1 (+https://github.com/AllenRogers6/maxer; contact: mailto:operator@example.com)'
     });
   });
-  it('rejects missing or malformed BLS operator contact information',()=>{
-    expect(()=>buildBlsRequestHeaders('')).toThrow('MAXER_BLS_CONTACT_EMAIL');
+  it('does not require an operator email for standard BLS requests',()=>{
+    expect(buildBlsRequestHeaders('')).toEqual({
+      accept:'text/html,application/xhtml+xml',
+      'user-agent':'Maxer/0.1 (+https://github.com/AllenRogers6/maxer)'
+    });
+  });
+  it('rejects malformed optional BLS operator contact information',()=>{
     expect(()=>buildBlsRequestHeaders('not-an-email')).toThrow('MAXER_BLS_CONTACT_EMAIL');
     expect(()=>buildBlsRequestHeaders('operator@example.com' + String.fromCharCode(13, 10) + 'X-Test: yes')).toThrow('MAXER_BLS_CONTACT_EMAIL');
   });
-  it('uses the BLS-hosted occupational projections database that is available outside www.bls.gov',()=>{
-    expect(BLS_OCCUPATIONAL_PROJECTIONS_URL).toBe('https://data.bls.gov/projections/occupationProj');
+  it('uses the public BLS occupational projections and worker characteristics table',()=>{
+    expect(BLS_OCCUPATIONAL_PROJECTIONS_URL).toBe('https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm');
   });
   it('parses the official BLS projections database rows, including expandable title links',()=>{
     const html=`<html><body><table><thead><tr>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Starting Maxer</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Segoe UI", system-ui, sans-serif; background: #10191d; color: #edf4f2; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; overflow: hidden; }
+    main { width: min(420px, calc(100vw - 48px)); display: grid; justify-items: center; text-align: center; gap: 14px; }
+    .mark { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 18px; background: #176d68; color: white; font-size: 32px; font-weight: 750; letter-spacing: -2px; }
+    h1 { margin: 10px 0 0; font-size: 25px; letter-spacing: -.6px; }
+    p { margin: 0; color: #aabbb7; font-size: 13px; }
+    .track { width: 136px; height: 3px; margin-top: 14px; overflow: hidden; border-radius: 99px; background: #2b3a3d; }
+    .track::after { content: ""; display: block; width: 42%; height: 100%; border-radius: inherit; background: #54c4b2; animation: load 1.25s ease-in-out infinite; }
+    @keyframes load { from { transform: translateX(-120%); } to { transform: translateX(360%); } }
+    @media (prefers-reduced-motion: reduce) { .track::after { animation: none; width: 100%; } }
+  </style>
+</head>
+<body>
+  <main aria-live="polite">
+    <div class="mark" aria-hidden="true">M</div>
+    <h1>Maxer</h1>
+    <p>Preparing your local workspace…</p>
+    <div class="track" role="progressbar" aria-label="Starting Maxer"></div>
+  </main>
+</body>
+</html>

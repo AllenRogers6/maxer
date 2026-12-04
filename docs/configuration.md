@@ -53,7 +53,7 @@ These variables configure optional provider integrations. A source is not automa
 | --- | --- |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Adzuna API credentials; both values are required for the integration. |
 | `USAJOBS_API_KEY`, `USAJOBS_USER_AGENT_EMAIL` | USAJOBS API credential and contact email. |
-| `MAXER_BLS_CONTACT_EMAIL` | Contact address for automated Bureau of Labor Statistics requests. |
+| `MAXER_BLS_CONTACT_EMAIL` | Optional operator contact address for automated Bureau of Labor Statistics requests. |
 | `CAREERONESTOP_API_TOKEN`, `CAREERONESTOP_USER_ID` | CareerOneStop API credentials. |
 | `JOOBLE_API_KEY` | Jooble API credential. |
 | `HIMALAYAS_API_KEY` | Optional Himalayas API bearer key for the US-eligible remote-jobs feed; the feed is available without a key at a lower page limit. |

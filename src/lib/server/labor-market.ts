@@ -6,7 +6,7 @@ import { fetchWorldBankLaborMarketSnapshot, type WorldBankLaborMarketSnapshot } 
 import { fetchPinnedPublic } from './secure-public-fetch.js';
 import { recordDiagnostic } from './diagnostics.js';
 
-export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://data.bls.gov/projections/occupationProj';
+export const BLS_OCCUPATIONAL_PROJECTIONS_URL='https://www.bls.gov/emp/tables/occupational-projections-and-characteristics.htm';
 const BLS_OEWS_NATIONAL_URL='https://www.bls.gov/news.release/ocwage.t01.htm';
 const MAX_RESPONSE_BYTES=3*1024*1024;
 const REFRESH_LEASE_MS=15*60*1000;
@@ -72,15 +72,20 @@ function normalizeTitle(value:string):string{
 
 export function buildBlsRequestHeaders(contactEmail = process.env.MAXER_BLS_CONTACT_EMAIL): Record<string,string> {
   const email = contactEmail?.trim() ?? '';
+  const headers: Record<string, string> = {
+    accept: 'text/html,application/xhtml+xml',
+    'user-agent': 'Maxer/0.1 (+https://github.com/AllenRogers6/maxer)'
+  };
+  if (!email) return headers;
   const [local, domain, ...extra] = email.split('@');
   const invalidCharacters = [32, 9, 10, 13, 60, 62];
   if (email.length > 254 || !local || !domain || extra.length > 0 ||
       !domain.includes('.') || domain.startsWith('.') || domain.endsWith('.') ||
       invalidCharacters.some((character) => email.includes(String.fromCharCode(character)))) {
-    throw new Error('MAXER_BLS_CONTACT_EMAIL must contain a valid operator contact email before fetching BLS data.');
+    throw new Error('MAXER_BLS_CONTACT_EMAIL must contain a valid operator contact email when provided.');
   }
   return {
-    accept: 'text/html,application/xhtml+xml',
+    ...headers,
     from: email,
     'user-agent': 'Maxer/0.1 (+https://github.com/AllenRogers6/maxer; contact: mailto:' + email + ')'
   };

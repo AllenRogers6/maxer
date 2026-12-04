@@ -37,6 +37,7 @@ files:
   - scripts/maxer-cli-routes.json
   - worker.mjs
   - desktop/main.mjs
+  - desktop/splash.html
   - desktop/preload.cjs
   - desktop/maxer-tray.png
   - desktop/url-policy.mjs

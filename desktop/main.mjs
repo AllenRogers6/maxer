@@ -436,7 +436,7 @@ function openExternal(rawUrl) {
   void shell.openExternal(rawUrl);
 }
 
-function createWindow(origin, route = '/') {
+function createWindow(origin = null, route = '/') {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -462,7 +462,7 @@ function createWindow(origin, route = '/') {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    try { if (new URL(url).origin === origin) return; } catch {}
+    try { if (appOrigin && new URL(url).origin === appOrigin) return; } catch {}
     event.preventDefault();
     openExternal(url);
   });
@@ -478,7 +478,8 @@ function createWindow(origin, route = '/') {
     }
   });
   mainWindow.on('closed', () => { mainWindow = undefined; });
-  void mainWindow.loadURL(new URL(route, origin).toString());
+  if (origin) void mainWindow.loadURL(new URL(route, origin).toString());
+  else void mainWindow.loadFile(join(APP_SHELL_ROOT, 'desktop', 'splash.html'));
 }
 
 
@@ -717,9 +718,15 @@ if (!gotLock) {
         return;
       }
       configureAutomaticUpdates();
+      const startupStartedAt = performance.now();
+      createWindow();
       const origin = await startServer();
       if (quitting) return;
-      createWindow(origin);
+      appOrigin = origin;
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        await mainWindow.loadURL(new URL('/', origin).toString());
+      }
+      console.info('[Maxer startup] Local services ready in ' + Math.round(performance.now() - startupStartedAt) + ' ms.');
     } catch (error) {
       if (!quitting) console.error(error);
       await stopServerAndWorker();
@@ -749,9 +756,5 @@ app.on('activate', () => {
     mainWindow.focus();
     return;
   }
-  if (appOrigin) createWindow(appOrigin);
-  else void startServer().then((origin) => createWindow(origin)).catch((error) => {
-    console.error(error);
-    app.quit();
-  });
+  createWindow(appOrigin);
 });
