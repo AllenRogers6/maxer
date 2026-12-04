@@ -60,8 +60,23 @@ const electronAppDir = join(outputDir, 'win-unpacked');
 const executablePath = join(electronAppDir, 'Maxer.exe');
 const appArchivePath = join(electronAppDir, 'resources', 'app.asar');
 const embeddedNodePath = join(electronAppDir, 'resources', 'runtime', 'node.exe');
+const unpackedAppDir = join(electronAppDir, 'resources', 'app.asar.unpacked');
+const requiredRuntimeFiles = [
+  'scripts/desktop.mjs',
+  'scripts/start.mjs',
+  'worker.mjs',
+  'build/index.js',
+  'build/client/fonts/generated/MaterialSymbolsRounded.woff2',
+  'build/client/fonts/generated/MaterialSymbolsOutlined.woff2',
+  'build/client/fonts/generated/MaterialSymbolsSharp.woff2'
+];
 if (!existsSync(executablePath) || !existsSync(appArchivePath) || !existsSync(embeddedNodePath)) {
   throw new Error('The Windows portable archive requires Maxer.exe, resources/app.asar, and the embedded Node runtime.');
+}
+for (const file of requiredRuntimeFiles) {
+  if (!existsSync(join(unpackedAppDir, file))) {
+    throw new Error('The Windows portable Electron application is missing a required runtime file: ' + file);
+  }
 }
 
 writeFileSync(join(electronAppDir, 'Start-Maxer.cmd'), [
