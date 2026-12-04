@@ -382,7 +382,7 @@ async function startServer() {
   // Initialize and migrate the local database before the first app route loads.
   // The background worker is held back until this warm-up and the first UI load finish.
   const readinessUrl = new URL('/api/auth/status', origin).toString();
-  await waitForHttpServer(readinessUrl, serverProcess, { shouldStop: () => quitting });
+  await waitForHttpServer(readinessUrl, serverProcess, { timeoutMs: 60_000, requestTimeoutMs: 1_500, shouldStop: () => quitting });
 
   if (quitting) throw new Error('Maxer is shutting down.');
   if (!app.isPackaged) {

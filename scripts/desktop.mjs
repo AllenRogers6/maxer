@@ -60,7 +60,7 @@ async function waitForServerReady() {
   const port = Number(process.env.PORT ?? 4173);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid Maxer server port.');
   const url = 'http://127.0.0.1:' + port + '/api/auth/status';
-  const deadline = Date.now() + 45_000;
+  const deadline = Date.now() + 60_000;
   while (!stopping && Date.now() < deadline) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(500) });

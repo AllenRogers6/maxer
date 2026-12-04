@@ -81,7 +81,7 @@ writeFileSync(join(electronAppDir, 'README.txt'), [
   'This build is unsigned. Windows SmartScreen may show an unknown-publisher warning.',
   'Verify the ZIP against the SHA-256 checksum distributed with the release.',
   '',
-  'Workspace data is stored in %LOCALAPPDATA%\Maxer.',
+  'Workspace data is stored in %LOCALAPPDATA%\\Maxer.',
   ''
 ].join('\r\n'), 'utf8');
 
