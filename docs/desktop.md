@@ -1,6 +1,6 @@
 # Electron desktop application
 
-The Electron desktop application packages Maxer's local web interface in a native window and manages the local server, background worker, operating-system database-key storage, system tray, and desktop notifications. Stable releases provide native installers for each supported desktop platform and a Linux x64 portable archive; see [the portable release instructions](../release/README.txt).
+The Electron desktop application packages Maxer's local web interface in a native window and manages the local server, background worker, operating-system database-key storage, system tray, and desktop notifications. Distributions include native installers and platform-specific portable packages where published; see [the portable release instructions](../release/README.txt).
 
 The desktop application remains a single-user, local-first application. Its server binds to loopback; the Electron window does not turn Maxer into a LAN-accessible or hosted service.
 
@@ -14,11 +14,11 @@ Install a release artifact built for your operating system and architecture. The
 | --- | --- |
 | Linux | AppImage and pacman package |
 | macOS | DMG |
-| Windows | NSIS installer |
+| Windows | NSIS installer; unpacked Electron portable ZIP when published |
 
 The package includes the matching Node.js runtime and Playwright Chromium runtime. A separate system Node.js or Chromium installation is not required to run the packaged application. Linux still requires the operating-system libraries and a supported desktop keyring described below.
 
-The release workflow builds these native targets on matching operating-system runners and publishes the Linux x64 portable archive. It covers Linux x64, Windows x64, macOS Apple silicon, and macOS Intel. Windows and macOS standalone portable sidecar archives are reserved for maintainer testing until their independent signing and notarization process is defined. A platform's assets are available only after its package job succeeds; check the release asset list and verify files against `SHA256SUMS` before installing.
+The release workflow builds native installers on matching operating-system runners and publishes the Linux x64 portable archive. It covers Linux x64, Windows x64, macOS Apple silicon, and macOS Intel. The Windows portable ZIP, when supplied, is the complete unpacked Electron application: extract the entire folder and launch `Maxer.exe` or `Start-Maxer.cmd`. It is not the browser-only Node launcher. Its executables remain unsigned unless a signing certificate is configured. A platform's assets are available only after its package job succeeds; check the release asset list and verify files against `SHA256SUMS` before installing.
 
 ### Building from source
 
@@ -60,6 +60,7 @@ The package scripts are:
 | `npm run desktop:pack` | Build an unpacked Electron application directory |
 | `npm run desktop:dist` | Build platform installer/distribution artifacts |
 | `npm run desktop:dist:release` | Build native packages with mandatory Windows signing or macOS signing and notarization credentials |
+| `npm run desktop:dist:win-cross` | Cross-build the unsigned Windows x64 Electron installer and a portable ZIP containing the complete `win-unpacked` application (Linux x64 + Docker required) |
 | `npm run test:desktop` | Run desktop main-process/helper tests |
 | `npm run test:desktop:smoke` | Launch the packaged application and verify setup, routes, PDF preview, navigation, and responsive layouts |
 

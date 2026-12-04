@@ -292,10 +292,13 @@ jobs:
           spctl --assess --verbose --type exec "$app"
           xcrun stapler validate "$app"
 
-      - name: Verify generated PDF fallback fonts are in portable assets
+      - name: Verify Material Symbols and PDF fallback fonts are in portable assets
         shell: bash
         run: |
           set -euo pipefail
+          test -s build/client/fonts/generated/MaterialSymbolsRounded.woff2
+          test -s build/client/fonts/generated/MaterialSymbolsOutlined.woff2
+          test -s build/client/fonts/generated/MaterialSymbolsSharp.woff2
           test -s build/client/fonts/generated/NotoSansCJK-Regular.ttf
           test -s build/client/fonts/generated/NotoSansCJKSC-Regular.ttf
           test -s build/client/fonts/generated/NotoSansCJKTC-Regular.ttf
