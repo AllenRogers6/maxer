@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -70,7 +70,7 @@ writeFileSync(join(electronAppDir, 'Start-Maxer.cmd'), [
   ')',
   'start "" "%~dp0Maxer.exe"',
   ''
-].join('\\r\\n'), 'utf8');
+].join('\r\n'), 'utf8');
 writeFileSync(join(electronAppDir, 'README.txt'), [
   'MAXER FOR WINDOWS — PORTABLE ELECTRON BUILD',
   '',
@@ -81,9 +81,9 @@ writeFileSync(join(electronAppDir, 'README.txt'), [
   'This build is unsigned. Windows SmartScreen may show an unknown-publisher warning.',
   'Verify the ZIP against the SHA-256 checksum distributed with the release.',
   '',
-  'Workspace data is stored in %LOCALAPPDATA%\\Maxer.',
+  'Workspace data is stored in %LOCALAPPDATA%\Maxer.',
   ''
-].join('\\r\\n'), 'utf8');
+].join('\r\n'), 'utf8');
 
 const archivePath = join(outputDir, 'maxer-windows-x64.zip');
 const checksumPath = join(outputDir, 'SHA256SUMS-windows-portable');
@@ -99,12 +99,11 @@ const zipScript = [
   'with archive.open("rb") as source:',
   '    for chunk in iter(lambda: source.read(1024 * 1024), b""):',
   '        digest.update(chunk)',
-  'pathlib.Path(sys.argv[3]).write_text(digest.hexdigest() + "  " + archive.name + "\\\\n", encoding="utf-8")'
-].join('\\n');
+  'pathlib.Path(sys.argv[3]).write_text(digest.hexdigest() + "  " + archive.name + "\\n", encoding="utf-8")'
+].join('\n');
 run('python3', ['-c', zipScript, electronAppDir, archivePath, checksumPath]);
 if (!existsSync(archivePath) || !existsSync(checksumPath)) {
   throw new Error('Windows x64 Electron archive or checksum manifest was not generated.');
 }
-process.stdout.write('Windows x64 Electron portable archive built: maxer-windows-x64.zip\\n');
-process.stdout.write('Windows x64 portable checksum manifest written.\\n');
-}
+process.stdout.write('Windows x64 Electron portable archive built: maxer-windows-x64.zip\n');
+process.stdout.write('Windows x64 portable checksum manifest written.\n');
