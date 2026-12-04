@@ -7,6 +7,7 @@ import { APPLICATION_PLATFORM_CATALOG } from '#lib/application-platforms.js';
 import { schema } from './schema.js';
 import { configureDatabaseEncryption, encryptPlaintextDatabase, getDatabaseEncryptionKey, hasPlaintextSqliteHeader, withDatabaseBootstrapLock } from './database-crypto.js';
 import { getDataDirectory } from './data-directory.js';
+import { cleanupGuestProfileAfterRestart } from '../guest-profile.js';
 export { getDataDirectory } from './data-directory.js';
 
 export type MaxerDatabase = BetterSQLite3Database<typeof schema>;
@@ -215,6 +216,7 @@ export function getDatabase(): { sqlite: Database.Database; orm: MaxerDatabase }
   const filePath = resolve(directory, 'maxer.sqlite');
   const key = getDatabaseEncryptionKey();
   return withDatabaseBootstrapLock(directory, () => {
+    cleanupGuestProfileAfterRestart(directory);
     const client = openManagedDatabase(filePath, key);
     try {
       try { chmodSync(filePath, 0o600); } catch { /* Windows ACLs are managed by the user account. */ }

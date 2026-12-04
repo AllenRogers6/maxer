@@ -2,7 +2,9 @@ import { error } from '@sveltejs/kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { randomUUID } from 'node:crypto';
 import { installProcessDiagnostics, recordDiagnostic, recordException } from '#lib/server/diagnostics.js';
-import { getSessionOwner, sessionCookieName } from '#lib/server/auth.js';
+import { createSession, getSessionOwner, ownerExists, sessionCookieName, sessionCookieOptions } from '#lib/server/auth.js';
+import { getDataDirectory } from '#lib/server/db/index.js';
+import { clearGuestProfileMarker, isGuestProfileToken } from '#lib/server/guest-profile.js';
 import { isAllowedBrowserExtensionOrigin, isAllowedLocalMutationOrigin } from '#lib/server/request-origin.js';
 import { recoverPendingWorkspaceDeletion } from '#lib/server/data-management.js';
 
@@ -99,8 +101,25 @@ export const handle: Handle = async ({ event, resolve }) => {
   }
 
   try {
-    event.locals.ownerId = getSessionOwner(event.cookies.get(sessionCookieName()));
-    event.locals.guest = /^[A-Za-z0-9_-]{43}$/.test(event.cookies.get('maxer_guest') ?? '');
+    let ownerId = getSessionOwner(event.cookies.get(sessionCookieName()));
+    const guestToken = event.cookies.get('maxer_guest');
+    let guest = isGuestProfileToken(getDataDirectory(), guestToken);
+    if (guest && ownerId === null && ownerExists()) {
+      const renewedSession = createSession();
+      event.cookies.set(sessionCookieName(), renewedSession, sessionCookieOptions());
+      ownerId = getSessionOwner(renewedSession);
+    }
+    if (guest && ownerId === null) {
+      clearGuestProfileMarker(getDataDirectory());
+      guest = false;
+    }
+    if (!guest && guestToken) {
+      event.cookies.delete('maxer_guest', {
+        path: '/', sameSite: 'strict', secure: process.env.COOKIE_SECURE === 'true', maxAge: 0
+      });
+    }
+    event.locals.ownerId = ownerId;
+    event.locals.guest = guest && ownerId !== null;
   } catch (exception) {
     reportServerException(exception, {
       event: 'http.session_owner_resolution_failed',
