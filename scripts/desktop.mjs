@@ -68,7 +68,7 @@ async function waitForServerReady() {
     } catch { /* The HTTP server is still starting. */ }
     await delay(150);
   }
-  if (!stopping) throw new Error('Maxer web server did not become ready before the startup deadline.');
+  if (!stopping) throw new Error('Maxer database did not become ready before the startup deadline.');
 }
 
 startChild([resolve(root,'scripts/start.mjs')],'server');

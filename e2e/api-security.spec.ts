@@ -213,5 +213,11 @@ test.describe('intentional public authentication endpoints', () => {
 
     const permanentWorkspace = await request.get('/api/jobs');
     expect(permanentWorkspace.status(), 'password promotion preserves the workspace session').toBe(200);
+
+    const cleanup = await request.post('/api/data/delete', {
+      headers: { origin: localOrigin },
+      data: { password, confirmation: 'DELETE' }
+    });
+    expect(cleanup.status(), 'the temporary-profile integration test leaves no workspace behind').toBe(200);
   });
 });

@@ -379,8 +379,8 @@ async function startServer() {
   serverProcess.stderr.on('data', (chunk) => process.stderr.write(chunk));
   serverProcess.once('error', (error) => console.error('Maxer server failed to start:', error));
 
-  // Avoid probing `/`: its SSR loaders perform database-backed work and can be
-  // slower than the readiness window even after the HTTP server is listening.
+  // Initialize and migrate the local database before the first app route loads.
+  // The background worker is held back until this warm-up and the first UI load finish.
   const readinessUrl = new URL('/api/auth/status', origin).toString();
   await waitForHttpServer(readinessUrl, serverProcess, { shouldStop: () => quitting });
 
