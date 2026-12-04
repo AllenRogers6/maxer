@@ -299,6 +299,12 @@ async function poll(): Promise<void> {
 
 async function main(): Promise<void> {
   getDatabase();
+  lastLaborMarketRefreshCheck = Date.now();
+  laborMarketRefreshBusy = true;
+  backgroundTaskDrain.track(refreshNationalLaborMarketData().catch((error) => {
+    logWorkerFailure('worker.labor_market_refresh.failed', error);
+    return null;
+  }).finally(() => { laborMarketRefreshBusy = false; }));
   if (isClusterManaged()) await refreshClusterMembership(true);
   if (ownerExists() && process.env.MAXER_SKIP_STARTUP_RECOMMENDATION_BOOTSTRAP !== '1') {
     heartbeatWorker(workerId, startedAt);

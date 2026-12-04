@@ -16,7 +16,7 @@ Install a release artifact built for your operating system and architecture. The
 | macOS | DMG |
 | Windows | NSIS installer; unpacked Electron portable ZIP when published |
 
-The package includes the matching Node.js runtime and Playwright Chromium runtime. A separate system Node.js or Chromium installation is not required to run the packaged application. Linux still requires the operating-system libraries and a supported desktop keyring described below.
+The package includes the matching Node.js runtime, Playwright Chromium runtime, and locally generated Material Symbols fonts. The icon fonts are verified as part of the production build and do not depend on Google Fonts or an internet connection at runtime. A separate system Node.js or Chromium installation is not required to run the packaged application. Linux still requires the operating-system libraries and a supported desktop keyring described below.
 
 The release workflow builds native installers on matching operating-system runners and publishes the Linux x64 portable archive. It covers Linux x64, Windows x64, macOS Apple silicon, and macOS Intel. The Windows portable ZIP, when supplied, is the complete unpacked Electron application: extract the entire folder and launch `Maxer.exe` or `Start-Maxer.cmd`. It is not the browser-only Node launcher. Its executables remain unsigned unless a signing certificate is configured. A platform's assets are available only after its package job succeeds; check the release asset list and verify files against `SHA256SUMS` before installing.
 
