@@ -668,8 +668,8 @@
     </div>
     <div class="career-match-list">
       {#if !assessment.matches.length}<p class="career-empty">No occupations could be scored from your selected priorities and the currently available data. Check the data availability notes above, enable another ranking factor, or review your interest responses.</p>{/if}
-      {#each assessment.matches as match, index (match.soc)}
-        <a class="career-match-card" href={'/career-finder/' + match.soc}>
+      {#each assessment.matches as match, index (match.onetCode)}
+        <a class="career-match-card" href={'/career-finder/' + match.onetCode}>
           <div class="career-match-rank">{String(index + 1).padStart(2, '0')}</div>
           <div class="career-match-main">
             <div class="career-match-title-row">

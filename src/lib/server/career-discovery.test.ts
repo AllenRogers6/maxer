@@ -226,6 +226,26 @@ describe('Find My Career data and API', () => {
   });
 
 
+  it('keeps an assessment successful when its optional progress reward fails', async () => {
+    const client = getDatabase().sqlite;
+    client.exec(`
+      CREATE TEMP TRIGGER fail_career_progress_event
+      BEFORE INSERT ON progress_events
+      BEGIN
+        SELECT RAISE(ABORT, 'synthetic optional gamification failure');
+      END;
+    `);
+    try {
+      const response = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers()));
+      expect(response.status).toBe(200);
+      const payload = await response.json() as { assessment: { id: string } };
+      expect(payload.assessment.id).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(getCareerAssessmentHistory().some((item) => item.id === payload.assessment.id)).toBe(true);
+    } finally {
+      client.exec('DROP TRIGGER IF EXISTS fail_career_progress_event');
+    }
+  });
+
   it('changes the personalized career order when users change factor priorities', async () => {
     const base = answers();
     const interestOnly = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', {

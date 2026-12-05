@@ -4,6 +4,7 @@ import { validateCareerAssessmentAnswers, type CareerAssessmentAnswers } from '#
 import { getCareerAssessmentHistory, getCareerDataStatus, getLatestCareerAssessment, saveCareerAssessment } from '#lib/server/career-discovery.js';
 import type { RequestHandler } from './$types.js';
 import { recordProgressEvent } from '#lib/server/gamification.js';
+import { recordException } from '#lib/server/diagnostics.js';
 
 const answerSchema = z.custom<CareerAssessmentAnswers>(validateCareerAssessmentAnswers);
 
@@ -24,15 +25,41 @@ export const POST: RequestHandler = async ({ locals, request }) => {
   try { body = JSON.parse(rawBody) as unknown; } catch { return json({ error: 'Invalid request body.' }, { status: 400 }); }
   const parsed = answerSchema.safeParse(body);
   if (!parsed.success) return json({ error: 'Complete all interest ratings, work-value ratings, and career preferences.' }, { status: 400 });
+  let assessment: ReturnType<typeof saveCareerAssessment>;
   try {
-    const assessment = saveCareerAssessment(parsed.data, ownerId);
-    recordProgressEvent('career_assessment_completed', 'career-assessment:' + ownerId);
-    return json({ assessment }, { headers: { 'cache-control': 'no-store' } });
+    assessment = saveCareerAssessment(parsed.data, ownerId);
   } catch (error) {
+    try {
+      recordException(error, {
+        scope: 'application',
+        event: 'career.assessment.save.failed',
+        requestId: locals.requestId,
+        details: { phase: 'recommendation_calculation_or_persistence' }
+      });
+    } catch { /* Preserve the API response if diagnostics are unavailable. */ }
     const message = error instanceof Error ? error.message : 'Career assessment could not be saved.';
-    if (message.startsWith('Career interest data is still being prepared')) {
-      return json({ error: message, dataStatus: getCareerDataStatus() }, { status: 503 });
+    if (message.startsWith('Career interest data is still being prepared') ||
+        message.startsWith('O*NET Job Zone data is still being prepared')) {
+      try {
+        return json({ error: message, dataStatus: getCareerDataStatus() }, { status: 503 });
+      } catch {
+        return json({ error: message }, { status: 503 });
+      }
     }
     return json({ error: 'Career assessment could not be saved.' }, { status: 500 });
   }
+
+  try {
+    recordProgressEvent('career_assessment_completed', 'career-assessment:' + ownerId);
+  } catch (error) {
+    try {
+      recordException(error, {
+        scope: 'application',
+        event: 'career.assessment.progress_event.failed',
+        requestId: locals.requestId,
+        details: { phase: 'completion_reward' }
+      });
+    } catch { /* A reward failure must never invalidate a saved assessment. */ }
+  }
+  return json({ assessment }, { headers: { 'cache-control': 'no-store' } });
 };
