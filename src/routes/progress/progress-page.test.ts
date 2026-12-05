@@ -32,6 +32,7 @@ describe('progress page component rendering', () => {
       browserNotificationsEnabled: false,
       plugins: [],
       authenticated: false,
+      guest: false,
       onboardingComplete: false,
       localAiSetupPending: false,
       onboarding: null,
