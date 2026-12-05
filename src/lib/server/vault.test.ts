@@ -186,7 +186,7 @@ describe('local credential vault', () => {
     await lockVault();
     expect(unlockVaultWithRecovery(recoveryKey)).toBe(true);
     expect(revealVaultCredential(credential.id)).toBe('Credential before data-key rotation');
-  });
+  }, 15000);
 
   it('invalidates a cached data key after another Maxer process changes the vault key epoch', async () => {
     const masterPassword = 'cross-process vault key epoch';

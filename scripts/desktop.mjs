@@ -61,23 +61,35 @@ async function waitForServerReady() {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid Maxer server port.');
   const url = 'http://127.0.0.1:' + port + '/api/auth/status';
   const deadline = Date.now() + 60_000;
-  while (!stopping && Date.now() < deadline) {
+
+  async function poll() {
+    if (stopping) return;
+    if (Date.now() >= deadline) {
+      throw new Error('Maxer database did not become ready before the startup deadline.');
+    }
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(500) });
       if (response.ok) return;
     } catch { /* The HTTP server is still starting. */ }
     await delay(150);
+    return poll();
   }
-  if (!stopping) throw new Error('Maxer database did not become ready before the startup deadline.');
+
+  await poll();
+}
+
+async function startWorkerAfterServerReady() {
+  try {
+    await waitForServerReady();
+    if (stopping) return;
+    process.stderr.write('Maxer database is ready. Starting the background worker after the UI.\n');
+    await delay(2500);
+    if (!stopping) startChild([resolve(root,'worker.mjs')],'worker');
+  } catch (error) {
+    process.stderr.write('Maxer worker startup gate failed: ' + (error instanceof Error ? error.message : String(error)) + '\n');
+    void shutdown(1);
+  }
 }
 
 startChild([resolve(root,'scripts/start.mjs')],'server');
-void waitForServerReady().then(async () => {
-  if (stopping) return;
-  process.stderr.write('Maxer database is ready. Starting the background worker after the UI.\n');
-  await delay(2500);
-  if (!stopping) startChild([resolve(root,'worker.mjs')],'worker');
-}).catch(error => {
-  process.stderr.write('Maxer worker startup gate failed: ' + (error instanceof Error ? error.message : String(error)) + '\n');
-  void shutdown(1);
-});
+void startWorkerAfterServerReady();

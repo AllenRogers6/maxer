@@ -228,6 +228,7 @@ describe('Find My Career data and API', () => {
 
   it('keeps an assessment successful when its optional progress reward fails', async () => {
     const client = getDatabase().sqlite;
+    let assessmentId: string | undefined;
     client.exec(`
       CREATE TEMP TRIGGER fail_career_progress_event
       BEFORE INSERT ON progress_events
@@ -239,10 +240,12 @@ describe('Find My Career data and API', () => {
       const response = await createCareerAssessment(requestEvent('POST', '/api/career-assessments', answers()));
       expect(response.status).toBe(200);
       const payload = await response.json() as { assessment: { id: string } };
-      expect(payload.assessment.id).toMatch(/^[0-9a-f-]{36}$/i);
-      expect(getCareerAssessmentHistory().some((item) => item.id === payload.assessment.id)).toBe(true);
+      assessmentId = payload.assessment.id;
+      expect(assessmentId).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(getCareerAssessmentHistory().some((item) => item.id === assessmentId)).toBe(true);
     } finally {
       client.exec('DROP TRIGGER IF EXISTS fail_career_progress_event');
+      if (assessmentId) removeSavedCareerAssessment(assessmentId);
     }
   });
 
